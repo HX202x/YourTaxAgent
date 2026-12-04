@@ -26,7 +26,7 @@ public final class KositValidator {
         Path work = Files.createTempDirectory("kosit-");
         try {
             Files.write(work.resolve("invoice.xml"), xml);
-            Process process = new ProcessBuilder("java", "-Xmx384m", "-jar", jar.toAbsolutePath().toString(),
+            Process process = new ProcessBuilder("java", "-Xmx192m", "-XX:+UseSerialGC", "-jar", jar.toAbsolutePath().toString(),
                     "-s", config.resolve("scenarios.xml").toAbsolutePath().toString(),
                     "-r", config.toAbsolutePath().toString(), "invoice.xml")
                     .directory(work.toFile())

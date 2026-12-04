@@ -68,4 +68,4 @@ The JVM service uses Java to run KoSIT and Kotlin/Spring Boot to expose an authe
 
 Build the exporter with `go build` inside `services/exporter`. Set `GO_EXPORT_BINARY` to its absolute path and run `python manage.py run_export_worker` against the same Django database. Enable `BATCH_EXPORT_ENABLED=1` in the web service. Reviewers can queue a monthly export by approval date and download their completed CSV. The worker retries failed exports up to three attempts. Run Django migrations before starting the new version.
 
-The existing free Render demo can run with these optional components disabled.
+The Render image includes the Go worker and runs the Java/Kotlin validator on demand. The fictional invoice is validated and its sample approval is prepared during startup. The reviewer can generate and download the sample CSV. The hosted demo keeps invoice upload and manual review disabled.

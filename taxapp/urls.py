@@ -14,6 +14,7 @@ from django.db.models import OuterRef, Subquery
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path
+from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 from io import BytesIO
@@ -209,29 +210,40 @@ def export(request):
 @require_POST
 @access("Prüfung")
 def queue_export(request):
-    if os.getenv("BATCH_EXPORT_ENABLED") != "1" or os.getenv("DEMO_MODE") == "1":
+    if os.getenv("BATCH_EXPORT_ENABLED") != "1":
         return error("Stapelexport ist nicht verfügbar.", 403)
-    month = body(request).get("month")
-    if not isinstance(month, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
-        return error("Bitte einen Monat wählen.")
-    year, number = map(int, month.split("-"))
-    if not 2000 <= year <= 2099:
-        return error("Bitte einen Monat zwischen 2000 und 2099 wählen.")
-    first = date(year, number, 1)
-    end = date(year + (number == 12), number % 12 + 1, 1)
+    demo = os.getenv("DEMO_MODE") == "1"
     latest = Review.objects.filter(invoice=OuterRef("pk")).order_by("-id")
     invoices = Invoice.objects.annotate(
         decision=Subquery(latest.values("decision")[:1]),
         reviewed=Subquery(latest.values("created_at")[:1]),
         category=Subquery(latest.values("category")[:1]),
-    ).filter(decision="freigegeben", reviewed__date__gte=first, reviewed__date__lt=end).order_by("id")
+    ).filter(decision="freigegeben").order_by("id")
+    if demo:
+        month = timezone.localdate().strftime("%Y-%m")
+        invoices = invoices.filter(simulated=True)
+    else:
+        month = body(request).get("month")
+        if not isinstance(month, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
+            return error("Bitte einen Monat wählen.")
+        year, number = map(int, month.split("-"))
+        if not 2000 <= year <= 2099:
+            return error("Bitte einen Monat zwischen 2000 und 2099 wählen.")
+        first = date(year, number, 1)
+        end = date(year + (number == 12), number % 12 + 1, 1)
+        invoices = invoices.filter(reviewed__date__gte=first, reviewed__date__lt=end)
     rows = [[data[field] for field in ("number", "supplier", "amount", "currency")] + [category]
             for data, category in invoices.values_list("data", "category")[:10001]]
     if len(rows) > 10000:
         return error("Der Export enthält mehr als 10.000 Rechnungen.")
     with transaction.atomic():
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
-        if ExportJob.objects.filter(requested_by=request.user, status__in=["queued", "running"]).exists():
+        jobs = ExportJob.objects.filter(requested_by=request.user)
+        if demo:
+            existing = jobs.filter(month=month, status__in=["queued", "running", "ready"]).last()
+            if existing:
+                return JsonResponse({"id": existing.pk, "status": existing.status})
+        if jobs.filter(status__in=["queued", "running"]).exists():
             return error("Ein Export ist bereits in Arbeit.", 409)
         job = ExportJob.objects.create(requested_by=request.user, month=month, rows=rows)
     return JsonResponse({"id": job.pk, "status": job.status}, status=202)

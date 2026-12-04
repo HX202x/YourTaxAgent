@@ -94,13 +94,13 @@ function App() {
       </form>}
       {session?.user && <>
         <div className="title"><h1>Eingangsrechnungen</h1>{canReview && <a href="/api/export">CSV exportieren</a>}</div>
-        {canReview && session.batch_export && !session.demo && <form className="upload panel" onSubmit={event => {
+        {canReview && session.batch_export && <form className="upload panel" onSubmit={event => {
           event.preventDefault();
           const month = new FormData(event.currentTarget).get("month");
           void run(async () => setExportJob(await api<ExportJob>("/api/exports", { month })));
         }}>
-          <label>Freigabemonat<input type="month" name="month" required /></label>
-          <button disabled={busy || exportJob?.status === "queued" || exportJob?.status === "running"}>Stapelexport starten</button>
+          {!session.demo && <label>Freigabemonat<input type="month" name="month" required /></label>}
+          <button disabled={busy || exportJob?.status === "queued" || exportJob?.status === "running"}>{session.demo ? "Beispiel-CSV mit Go erstellen" : "Stapelexport starten"}</button>
           {exportJob && <span role="status">{{
             queued: "Export wartet", running: "Export läuft", ready: "Export fertig", failed: "Export fehlgeschlagen",
           }[exportJob.status]}</span>}
