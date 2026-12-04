@@ -269,6 +269,9 @@ def health(request):
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
+        if request.GET.get("demo") == "ready" and os.getenv("DEMO_MODE") == "1":
+            if not Invoice.objects.filter(simulated=True, validation__status="accepted").exists():
+                return HttpResponse("pending", status=503)
     except DatabaseError:
         return HttpResponse("unavailable", status=503)
     return HttpResponse("ok")

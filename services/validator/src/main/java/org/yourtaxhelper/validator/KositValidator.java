@@ -22,6 +22,11 @@ public final class KositValidator {
 
     public Result validate(byte[] xml, Path jar, Path config)
             throws IOException, InterruptedException, ParserConfigurationException, SAXException {
+        return validate(xml, jar, config, 45);
+    }
+
+    public Result validate(byte[] xml, Path jar, Path config, int timeoutSeconds)
+            throws IOException, InterruptedException, ParserConfigurationException, SAXException {
         secureFactory().newDocumentBuilder().parse(new ByteArrayInputStream(xml));
         Path work = Files.createTempDirectory("kosit-");
         try {
@@ -34,7 +39,7 @@ public final class KositValidator {
                     .redirectError(ProcessBuilder.Redirect.DISCARD)
                     .start();
             try {
-                if (!process.waitFor(45, TimeUnit.SECONDS)) {
+                if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
                     throw new IOException("KoSIT validation timed out");
                 }
             } finally {

@@ -9,7 +9,7 @@ type Detail = {
   id: number; format: string; filename: string; simulated: boolean; checksum: string;
   data: { number: string; date: string; supplier: string; service_date: string; amount: string; currency: string; items: string[] };
   findings: { field: string; message: string; basis: string }[];
-  validation: { status?: "accepted" | "rejected" | "unavailable"; findings?: { code: string; message: string; location: string }[] };
+  validation: { status?: "pending" | "accepted" | "rejected" | "unavailable"; findings?: { code: string; message: string; location: string }[] };
   analyses: { id: number; category: string; reason: string; evidence: string; model: string }[];
   reviews: { category: string; decision: string; note: string; reviewer__username: string; created_at: string }[];
 };
@@ -67,6 +67,19 @@ function App() {
     }, 2000);
     return () => { active = false; window.clearTimeout(timer); };
   }, [exportJob]);
+  React.useEffect(() => {
+    if (detail?.validation.status !== "pending") return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const invoice = await api<Detail>(`/api/invoices/${detail.id}`);
+        if (active) setDetail(invoice);
+      } catch {
+        if (active) setError("Validierungsstatus konnte nicht geladen werden.");
+      }
+    }, 3500);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [detail]);
 
   const analysis = detail?.analyses.at(-1);
   const canUpload = session?.roles.includes("Erfassung");
@@ -139,7 +152,7 @@ function App() {
               })}>KI-Analyse starten</button>}
               {detail.validation.status && <>
                 <h3>XRechnung-Validierung</h3>
-                <p>{{ accepted: "Von KoSIT angenommen", rejected: "Von KoSIT abgelehnt", unavailable: "KoSIT nicht erreichbar" }[detail.validation.status]}</p>
+                <p>{{ pending: "KoSIT-Prüfung läuft", accepted: "Von KoSIT angenommen", rejected: "Von KoSIT abgelehnt", unavailable: "KoSIT-Prüfung nicht verfügbar" }[detail.validation.status]}</p>
                 {detail.validation.findings?.map((finding, i) => <p key={i}>{finding.code} {finding.message}</p>)}
               </>}
               <h3>Formale Prüfindikatoren</h3>

@@ -11,6 +11,7 @@ def main():
     if os.getenv("DEMO_MODE") == "1":
         subprocess.run([*manage, "seed_demo"], check=True)
     processes = []
+    validation = None
 
     def stop(signum, frame):
         raise SystemExit(0)
@@ -22,12 +23,16 @@ def main():
             processes.append(subprocess.Popen([*manage, "run_export_worker"]))
         port = os.getenv("PORT", "8000")
         processes.append(subprocess.Popen([
-            "gunicorn", "taxapp.wsgi:application", "--bind", f"0.0.0.0:{port}", "--threads", "4", "--timeout", "90",
+            "gunicorn", "taxapp.wsgi:application", "--bind", f"0.0.0.0:{port}", "--threads", "4", "--timeout", "180",
         ]))
+        if os.getenv("DEMO_MODE") == "1" and os.getenv("VALIDATOR_COMMAND"):
+            validation = subprocess.Popen([*manage, "validate_demo_invoice"])
         while all(process.poll() is None for process in processes):
             time.sleep(1)
         raise SystemExit(1)
     finally:
+        if validation:
+            processes.append(validation)
         for process in processes:
             if process.poll() is None:
                 process.terminate()
