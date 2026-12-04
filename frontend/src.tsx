@@ -37,6 +37,8 @@ function App() {
   const [exportJob, setExportJob] = React.useState<ExportJob | null>(null);
   const [analysisPending, setAnalysisPending] = React.useState(false);
   const [analysisNotice, setAnalysisNotice] = React.useState<(AnalysisAction | { error: string }) | null>(null);
+  const [uploadPending, setUploadPending] = React.useState(false);
+  const preview = React.useRef<HTMLDialogElement>(null);
 
   async function run(task: () => Promise<void>) {
     setError("");
@@ -49,6 +51,19 @@ function App() {
     setInvoices(result.invoices);
     const selected = id ?? result.invoices[0]?.id;
     setDetail(selected ? await api<Detail>("/api/invoices/" + selected) : null);
+  }
+  async function analyzeInvoice(id: number) {
+    setAnalysisNotice(null);
+    setAnalysisPending(true);
+    try {
+      const result = await api<AnalysisAction>(`/api/invoices/${id}/analyze`, {});
+      if (result.mode === "live") await load(id);
+      setAnalysisNotice(result);
+    } catch (issue) {
+      setAnalysisNotice({ error: issue instanceof Error ? issue.message : "Analyse fehlgeschlagen." });
+    } finally {
+      setAnalysisPending(false);
+    }
   }
   React.useEffect(() => {
     void run(async () => {
@@ -111,6 +126,32 @@ function App() {
       </form>}
       {session?.user && <>
         <div className="title"><h1>Eingangsrechnungen</h1>{canReview && <a href="/api/export">CSV exportieren</a>}</div>
+        {canUpload && <section className="panel invoice-upload">
+          <h2>Elektronische Rechnung hochladen</h2>
+          {session.demo && <p className="muted">
+            <a href="/api/demo/sample-invoice">Fiktive XML-Beispielrechnung herunterladen</a>. Die Online-Demo akzeptiert diese Beispieldatei.
+          </p>}
+          <form onSubmit={event => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const file = new FormData(form);
+            void run(async () => {
+              setAnalysisNotice(null);
+              setUploadPending(true);
+              try {
+                const result = await api<{ id: number }>("/api/upload", file);
+                form.reset();
+                await load(result.id);
+                if (session.live_analysis || session.demo) await analyzeInvoice(result.id);
+              } finally {
+                setUploadPending(false);
+              }
+            });
+          }}>
+            <label>Datei auswählen <input type="file" name="file" accept={session.demo ? ".xml" : ".xml,.pdf"} required /></label>
+            <button className="primary" disabled={busy}>{uploadPending ? "Rechnung wird verarbeitet …" : "Hochladen und klassifizieren"}</button>
+          </form>
+        </section>}
         {canReview && session.batch_export && <form className="upload panel" onSubmit={event => {
           event.preventDefault();
           const month = new FormData(event.currentTarget).get("month");
@@ -123,11 +164,6 @@ function App() {
           }[exportJob.status]}</span>}
           {exportJob?.status === "ready" && <a href={`/api/exports/${exportJob.id}/download`}>Stapel-CSV herunterladen</a>}
         </form>}
-        {canUpload && !session.demo && <form className="upload panel" onSubmit={event => {
-          event.preventDefault(); const file = new FormData(event.currentTarget);
-          void run(async () => { const result = await api<{id: number}>("/api/upload", file); await load(result.id); });
-        }}><label>Elektronische Rechnung <input type="file" name="file" accept=".xml,.pdf" required /></label>
-          <button className="primary" disabled={busy}>Hochladen</button></form>}
         <div className="workspace">
           <aside className="panel"><h2>Rechnungen</h2>
             {invoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
@@ -141,32 +177,38 @@ function App() {
           </aside>
           {detail && <div className="details">
             <section className="panel">
-              <div className="title"><h2>Rechnungsdaten</h2><a href={`/api/invoices/${detail.id}/original`}>Original herunterladen</a></div>
+              <div className="title"><h2>Rechnungsdaten</h2><button onClick={() => preview.current?.showModal()}>E-Rechnung öffnen</button></div>
               <p className="muted">{detail.format}{detail.simulated && " · Fiktive Rechnung"}</p>
               <dl><dt>Lieferant</dt><dd>{detail.data.supplier || "—"}</dd>
                 <dt>Rechnungsdatum</dt><dd>{detail.data.date || "—"}</dd>
                 <dt>Leistungsdatum</dt><dd>{detail.data.service_date || "—"}</dd>
                 <dt>Bruttobetrag</dt><dd>{detail.data.amount || "—"} {detail.data.currency}</dd></dl>
               <h3>Positionen</h3><ul>{detail.data.items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+              <dialog className="invoice-preview panel" ref={preview} aria-labelledby="invoice-preview-title">
+                <div className="title">
+                  <h2 id="invoice-preview-title">E-Rechnung {detail.data.number || ""}</h2>
+                  <form method="dialog"><button>Schließen</button></form>
+                </div>
+                <p className="muted">Lesansicht der strukturierten Rechnungsdaten · {detail.format}</p>
+                <dl>
+                  <dt>Lieferant</dt><dd>{detail.data.supplier || "—"}</dd>
+                  <dt>Rechnungsdatum</dt><dd>{detail.data.date || "—"}</dd>
+                  <dt>Leistungsdatum</dt><dd>{detail.data.service_date || "—"}</dd>
+                  <dt>Bruttobetrag</dt><dd>{detail.data.amount || "—"} {detail.data.currency}</dd>
+                </dl>
+                <h3>Rechnungspositionen</h3>
+                <ol>{detail.data.items.map((item, i) => <li key={i}>{item}</li>)}</ol>
+                <a href={`/api/invoices/${detail.id}/original`}>Originaldatei herunterladen</a>
+              </dialog>
             </section>
             <section className="panel">
               <h2>Kategorie &amp; Prüfung</h2>
               {analysis ? <div className="result"><p className="muted">{analysis.model}</p>
                 <strong>{analysis.category}</strong><p>{analysis.reason}</p><blockquote>{analysis.evidence}</blockquote>
               </div> : <p>Keine Klassifizierung vorhanden.</p>}
-              {canUpload && (session.live_analysis || session.demo) && <button disabled={busy} onClick={() => run(async () => {
-                setAnalysisNotice(null);
-                setAnalysisPending(true);
-                try {
-                  const result = await api<AnalysisAction>(`/api/invoices/${detail.id}/analyze`, {});
-                  if (result.mode === "live") await load(detail.id);
-                  setAnalysisNotice(result);
-                } catch (issue) {
-                  setAnalysisNotice({ error: issue instanceof Error ? issue.message : "Analyse fehlgeschlagen." });
-                } finally {
-                  setAnalysisPending(false);
-                }
-              })}>{analysisPending ? "Analyse wird geladen …" : session.live_analysis ? "KI-Analyse starten" : "Beispielanalyse anzeigen"}</button>}
+              {canUpload && (session.live_analysis || session.demo) && <button disabled={busy} onClick={() => run(() => analyzeInvoice(detail.id))}>
+                {analysisPending ? "Analyse wird geladen …" : session.live_analysis ? "KI-Analyse starten" : "Beispielanalyse anzeigen"}
+              </button>}
               {canUpload && !session.live_analysis && !session.demo && <p>Live-Klassifizierung ist nicht eingerichtet.</p>}
               {analysisNotice && ("error" in analysisNotice ?
                 <p className="warning" role="alert">{analysisNotice.error}</p> :

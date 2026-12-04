@@ -32,5 +32,10 @@ a { color: #0c604a; }
 :focus-visible { outline: 3px solid #398973; outline-offset: 3px; }
 .upload { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
 .upload label { margin: 0; }
+.invoice-upload { margin-bottom: 16px; }
+.invoice-upload form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.invoice-upload label { margin: 0; }
+.invoice-preview { width: min(680px, calc(100vw - 32px)); max-height: 85vh; color: inherit; overflow: auto; }
+.invoice-preview::backdrop { background: rgb(16 47 40 / 60%); }
 @media (max-width: 900px) { .details { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .workspace { grid-template-columns: 1fr; } header { align-items: start; } }
