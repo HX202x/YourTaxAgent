@@ -5,6 +5,8 @@ import json
 import time
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from urllib.error import HTTPError
+from io import BytesIO
+from zipfile import ZipFile
 
 ROOT = "http://127.0.0.1:8000"
 cookies = http.cookiejar.CookieJar()
@@ -45,6 +47,9 @@ def main():
     result = post(f"/api/invoices/{invoice['id']}/analyze", {})
     assert result["mode"] == "example" and result["analysis_id"] == detail["analyses"][0]["id"]
     sample = get("/api/demo/sample-invoice")
+    with ZipFile(BytesIO(get("/api/demo/sample-pack"))) as archive:
+        assert len([name for name in archive.namelist() if name.endswith(".xml")]) == 20
+        assert "erwartete-kategorien.csv" in archive.namelist()
     try:
         upload(sample + b"\n")
     except HTTPError as error:

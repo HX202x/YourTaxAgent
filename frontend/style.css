@@ -35,6 +35,10 @@ a { color: #0c604a; }
 .invoice-upload { margin-bottom: 16px; }
 .invoice-upload form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .invoice-upload label { margin: 0; }
+.invoice-upload > button { margin-bottom: 12px; }
+.batch-table { overflow-x: auto; }
+.batch-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.batch-table th, .batch-table td { border-bottom: 1px solid #d6e1d9; padding: 8px; }
 .invoice-preview { width: min(680px, calc(100vw - 32px)); max-height: 85vh; color: inherit; overflow: auto; }
 .invoice-preview::backdrop { background: rgb(16 47 40 / 60%); }
 @media (max-width: 900px) { .details { grid-template-columns: 1fr; } }

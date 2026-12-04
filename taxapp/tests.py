@@ -1,5 +1,7 @@
 import hashlib
 import os
+from io import BytesIO
+from zipfile import ZipFile
 import re
 from unittest.mock import patch
 from xml.etree import ElementTree
@@ -12,6 +14,7 @@ from django.utils import timezone
 from unittest import skipUnless
 
 from .management.commands.seed_demo import SAMPLE
+from .demo_upload import SAMPLES
 from .invoices import parse
 from .models import Invoice, Review
 
@@ -57,6 +60,21 @@ class InvoiceWorkflowTests(TestCase):
         self.assertEqual(data["amount"], "119.00")
         self.assertEqual(data["service_date"], "2026-11-01")
         self.assertEqual(findings, [])
+
+    def test_demo_batch_download_and_classification(self):
+        self.client.force_login(self.uploader)
+        expected = {sample.number: {"category": sample.category, "reason": "Beispiel für den Integrationstest.",
+                    "evidence": sample.item, "model": "mock-model"} for sample in SAMPLES}
+        with patch.dict(os.environ, {"DEMO_MODE": "1", "GEMINI_API_KEY": "test-key"}):
+            archive = self.client.get("/api/demo/sample-pack")
+            with ZipFile(BytesIO(b"".join(archive.streaming_content))) as package:
+                self.assertEqual(len([name for name in package.namelist() if name.endswith(".xml")]), 20)
+            with patch("taxapp.urls.classify_demo_batch", return_value=expected) as provider:
+                result = self.client.post("/api/demo/analyze-pack", {}, content_type="application/json")
+            provider.assert_called_once_with({sample.number: [sample.item] for sample in SAMPLES})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(len(result.json()["results"]), 20)
+        self.assertEqual(Invoice.objects.filter(simulated=True, analyses__model="mock-model").count(), 20)
 
     @skipUnless(os.getenv("GO_EXPORT_BINARY"), "Go exporter not built")
     def test_batch_export_with_go(self):
