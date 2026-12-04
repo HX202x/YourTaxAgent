@@ -78,9 +78,11 @@ def parse(original, filename):
 def classify(items):
     key = os.getenv("GEMINI_API_KEY")
     model = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
-    if model == "gemini-2.5-flash-lite" and os.getenv("DEMO_MODE") == "1":
+    if not re.fullmatch(r"gemini-[a-zA-Z0-9._-]+", model) or (
+        model == "gemini-2.5-flash-lite" and os.getenv("DEMO_MODE") == "1"
+    ):
         model = DEFAULT_GEMINI_MODEL
-    if not key or not items or not re.fullmatch(r"[a-zA-Z0-9._-]+", model):
+    if not key or not items:
         raise ValueError("Live-Klassifizierung ist derzeit nicht verfügbar.")
     excerpts = [item[:300] for item in items[:20]]
     fields = {"category": {"type": "STRING", "enum": CATEGORIES},
@@ -108,9 +110,9 @@ def classify(items):
                 or not any(evidence in excerpt for excerpt in excerpts)):
             raise ValueError("Ungültiges Ergebnis")
     except HTTPError as exc:
-        logger.warning("Gemini request failed: HTTP %s, model %s", exc.code, model)
+        logger.warning("Gemini request failed: HTTP %s", exc.code)
         raise ValueError("KI-Antwort derzeit nicht verfügbar. Manuelle Prüfung möglich.") from None
     except (OSError, KeyError, IndexError, TypeError, ValueError) as exc:
-        logger.warning("Gemini result unavailable: %s, model %s", type(exc).__name__, model)
+        logger.warning("Gemini result unavailable: %s", type(exc).__name__)
         raise ValueError("KI-Antwort derzeit nicht verfügbar. Manuelle Prüfung möglich.") from None
     return {"category": category, "reason": reason[:2000], "evidence": evidence, "model": model}
