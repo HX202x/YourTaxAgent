@@ -72,9 +72,23 @@ jobs:
           name: kosit-reports
           path: ${{ runner.temp }}/kosit/reports/**/*-report.*
           if-no-files-found: ignore
+  render_image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Render image
+        run: docker build -t yourtaxhelper-demo .
+      - name: Verify the demo with a 512 MB memory limit
+        run: |
+          docker run -d --name tax-demo --memory=512m --memory-swap=512m -p 127.0.0.1:8000:8000 \
+            -e DEMO_MODE=1 -e DEMO_PASSWORD=container-smoke-only-password yourtaxhelper-demo
+          trap 'docker logs tax-demo; docker inspect -f "{{.State.OOMKilled}}" tax-demo; docker rm -f tax-demo' EXIT
+          curl --retry 30 --retry-all-errors --retry-delay 2 --max-time 5 --fail --silent --show-error http://127.0.0.1:8000/healthz
+          python3 scripts/test_render_container.py
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [application, kosit]
+    needs: [application, kosit, render_image]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency: render-demo

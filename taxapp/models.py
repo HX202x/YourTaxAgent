@@ -9,6 +9,7 @@ class Invoice(models.Model):
     format = models.CharField(max_length=24)
     data = models.JSONField()
     findings = models.JSONField()
+    validation = models.JSONField(default=dict)
     simulated = models.BooleanField(default=False)
     uploaded_at = models.DateTimeField(auto_now_add=True)
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -30,4 +31,15 @@ class Review(models.Model):
     category = models.CharField(max_length=80)
     decision = models.CharField(max_length=16)
     note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ExportJob(models.Model):
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    month = models.CharField(max_length=7)
+    rows = models.JSONField()
+    csv = models.BinaryField(null=True)
+    status = models.CharField(max_length=12, default="queued")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    lease_until = models.DateTimeField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)

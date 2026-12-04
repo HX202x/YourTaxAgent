@@ -1,0 +1,55 @@
+name: Java, Kotlin and Go extensions
+
+on:
+  push:
+    branches: [feature/validation-and-batch-export]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  exporter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - name: Build Go exporter and test Django integration
+        run: |
+          (cd services/exporter && go build -o "$RUNNER_TEMP/tax-exporter" .)
+          python -m pip install -r requirements.txt
+          python manage.py makemigrations --check --dry-run
+          GO_EXPORT_BINARY="$RUNNER_TEMP/tax-exporter" python manage.py test taxapp
+  validator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Install KoSIT and build validator service
+        run: |
+          mkdir -p "$RUNNER_TEMP/kosit/config"
+          curl -fsSL --retry 5 --retry-delay 5 https://repo.maven.apache.org/maven2/org/kosit/validator/1.6.3/validator-1.6.3-standalone.jar -o "$RUNNER_TEMP/kosit/validator.jar"
+          curl -fsSL --retry 5 --retry-delay 5 https://github.com/itplr-kosit/validator-configuration-xrechnung/releases/download/v2026-08-31/xrechnung-3.0.2-validator-configuration-2026-08-31.zip -o "$RUNNER_TEMP/kosit/config.zip"
+          unzip -q "$RUNNER_TEMP/kosit/config.zip" -d "$RUNNER_TEMP/kosit/config"
+          mvn -B -f services/validator/pom.xml package
+      - name: Test Java and Kotlin with XRechnung samples
+        env:
+          VALIDATOR_TOKEN: workflow-test-token
+          KOSIT_JAR: ${{ runner.temp }}/kosit/validator.jar
+          KOSIT_CONFIG: ${{ runner.temp }}/kosit/config
+        run: |
+          java -jar services/validator/target/invoice-validator-0.1.0.jar --server.address=127.0.0.1 --server.port=8081 > "$RUNNER_TEMP/validator.log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true; cat "$RUNNER_TEMP/validator.log"' EXIT
+          curl -sS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:8081/validate -o /dev/null
+          python scripts/test_validator_service.py

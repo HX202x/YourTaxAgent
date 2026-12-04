@@ -8,6 +8,8 @@ from django.contrib.auth.models import Group, User
 from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase
+from django.utils import timezone
+from unittest import skipUnless
 
 from .management.commands.seed_demo import SAMPLE
 from .invoices import parse
@@ -55,6 +57,32 @@ class InvoiceWorkflowTests(TestCase):
         self.assertEqual(data["amount"], "119.00")
         self.assertEqual(data["service_date"], "2026-11-01")
         self.assertEqual(findings, [])
+
+    @skipUnless(os.getenv("GO_EXPORT_BINARY"), "Go exporter not built")
+    def test_batch_export_with_go(self):
+        from .management.commands.run_export_worker import process_next
+
+        self.client.force_login(self.uploader)
+        validation = {"status": "accepted", "findings": []}
+        with patch("taxapp.urls.validate_xml", return_value=validation):
+            invoice = self.client.post("/api/upload", {"file": SimpleUploadedFile("test.xml", SAMPLE)}).json()["id"]
+        self.assertEqual(self.client.get(f"/api/invoices/{invoice}").json()["validation"], validation)
+        self.client.force_login(self.reviewer)
+        decision = {"decision": "freigegeben", "category": "Software-Abonnements"}
+        self.assertEqual(self.client.post(f"/api/invoices/{invoice}/review", decision, content_type="application/json").status_code, 200)
+        with patch.dict(os.environ, {"BATCH_EXPORT_ENABLED": "1"}):
+            month = timezone.localdate().strftime("%Y-%m")
+            job = self.client.post("/api/exports", {"month": month}, content_type="application/json")
+        self.assertEqual(job.status_code, 202)
+        self.assertTrue(process_next(os.environ["GO_EXPORT_BINARY"]))
+        url = f"/api/exports/{job.json()['id']}"
+        self.assertEqual(self.client.get(url).json()["status"], "ready")
+        download = self.client.get(f"{url}/download")
+        self.assertIn(b"DEMO-2026-002", b"".join(download.streaming_content))
+        other = User.objects.create_user("other-reviewer")
+        other.groups.add(Group.objects.get(name="Prüfung"))
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(f"{url}/download").status_code, 404)
 
     def test_invited_login_requires_csrf_and_department_role(self):
         self.uploader.set_password("test-password-for-invited-user")

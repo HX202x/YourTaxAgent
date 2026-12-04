@@ -2,12 +2,14 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-type Session = { user: string | null; roles: string[]; categories: string[]; demo: boolean };
+type Session = { user: string | null; roles: string[]; categories: string[]; demo: boolean; batch_export: boolean };
+type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
 type Invoice = { id: number; supplier: string; number: string; decision: string };
 type Detail = {
   id: number; format: string; filename: string; simulated: boolean; checksum: string;
   data: { number: string; date: string; supplier: string; service_date: string; amount: string; currency: string; items: string[] };
   findings: { field: string; message: string; basis: string }[];
+  validation: { status?: "accepted" | "rejected" | "unavailable"; findings?: { code: string; message: string; location: string }[] };
   analyses: { id: number; category: string; reason: string; evidence: string; model: string }[];
   reviews: { category: string; decision: string; note: string; reviewer__username: string; created_at: string }[];
 };
@@ -31,6 +33,7 @@ function App() {
   const [detail, setDetail] = React.useState<Detail | null>(null);
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [exportJob, setExportJob] = React.useState<ExportJob | null>(null);
 
   async function run(task: () => Promise<void>) {
     setError("");
@@ -51,6 +54,19 @@ function App() {
       if (current.user) await load();
     });
   }, []);
+  React.useEffect(() => {
+    if (!exportJob || (exportJob.status !== "queued" && exportJob.status !== "running")) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const job = await api<ExportJob>(`/api/exports/${exportJob.id}`);
+        if (active) setExportJob(job);
+      } catch {
+        if (active) setError("Exportstatus konnte nicht geladen werden.");
+      }
+    }, 2000);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [exportJob]);
 
   const analysis = detail?.analyses.at(-1);
   const canUpload = session?.roles.includes("Erfassung");
@@ -59,7 +75,7 @@ function App() {
     <header><span className="brand">YourTaxHelper</span>
       {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
         <button disabled={busy} onClick={() => run(async () => {
-          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]);
+          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null);
         })}>Abmelden</button></div>}
     </header>
     <main>
@@ -78,6 +94,18 @@ function App() {
       </form>}
       {session?.user && <>
         <div className="title"><h1>Eingangsrechnungen</h1>{canReview && <a href="/api/export">CSV exportieren</a>}</div>
+        {canReview && session.batch_export && <form className="upload panel" onSubmit={event => {
+          event.preventDefault();
+          const month = new FormData(event.currentTarget).get("month");
+          void run(async () => setExportJob(await api<ExportJob>("/api/exports", { month })));
+        }}>
+          {!session.demo && <label>Freigabemonat<input type="month" name="month" required /></label>}
+          <button disabled={busy || exportJob?.status === "queued" || exportJob?.status === "running"}>{session.demo ? "Beispiel-CSV mit Go erstellen" : "Stapelexport starten"}</button>
+          {exportJob && <span role="status">{{
+            queued: "Export wartet", running: "Export läuft", ready: "Export fertig", failed: "Export fehlgeschlagen",
+          }[exportJob.status]}</span>}
+          {exportJob?.status === "ready" && <a href={`/api/exports/${exportJob.id}/download`}>Stapel-CSV herunterladen</a>}
+        </form>}
         {canUpload && !session.demo && <form className="upload panel" onSubmit={event => {
           event.preventDefault(); const file = new FormData(event.currentTarget);
           void run(async () => { const result = await api<{id: number}>("/api/upload", file); await load(result.id); });
@@ -109,6 +137,11 @@ function App() {
               {canUpload && <button disabled={busy} onClick={() => run(async () => {
                 await api(`/api/invoices/${detail.id}/analyze`, {}); await load(detail.id);
               })}>KI-Analyse starten</button>}
+              {detail.validation.status && <>
+                <h3>XRechnung-Validierung</h3>
+                <p>{{ accepted: "Von KoSIT angenommen", rejected: "Von KoSIT abgelehnt", unavailable: "KoSIT nicht erreichbar" }[detail.validation.status]}</p>
+                {detail.validation.findings?.map((finding, i) => <p key={i}>{finding.code} {finding.message}</p>)}
+              </>}
               <h3>Formale Prüfindikatoren</h3>
               {detail.findings.length ? detail.findings.map(item => <div key={item.field} className="warning">
                 <strong>{item.message}</strong><div>{item.basis}</div>
