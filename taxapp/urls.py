@@ -19,6 +19,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 from io import BytesIO
 
+from . import demo_upload
 from .invoices import CATEGORIES, classify, parse
 from .extensions import validate_xml
 from .models import Analysis, ExportJob, Invoice, Review
@@ -137,24 +138,44 @@ def original(request, pk):
 @require_POST
 @access("Erfassung")
 def upload(request):
-    if os.getenv("DEMO_MODE") == "1":
-        return error("Die Online-Demo verwendet vorbereitete Beispielrechnungen.", 403)
+    demo = os.getenv("DEMO_MODE") == "1"
     file = request.FILES.get("file")
     if not file or file.size > MAX_UPLOAD:
         return error("Bitte eine Datei bis 5 MB auswählen.")
     raw = file.read()
+    checksum = hashlib.sha256(raw).hexdigest()
+    if demo and checksum != demo_upload.CHECKSUM:
+        return error("Bitte laden Sie die bereitgestellte fiktive XML-Beispielrechnung herunter und unverändert hoch.", 400)
+    filename = demo_upload.FILENAME if demo else file.name
     try:
-        kind, data, findings = parse(raw, file.name)
+        kind, data, findings = parse(raw, filename)
     except Exception:
         return error("Die Rechnung konnte nicht gelesen werden. Unterstützt: Rechnungs-XML und ZUGFeRD-PDF.")
-    invoice, created = Invoice.objects.get_or_create(checksum=hashlib.sha256(raw).hexdigest(),
-        defaults={"filename": file.name, "original": raw, "format": kind, "data": data,
-                  "findings": findings, "uploaded_by": request.user})
-    if kind == "XRechnung" and invoice.validation.get("status") not in {"accepted", "rejected"}:
+    with transaction.atomic():
+        invoice, created = Invoice.objects.get_or_create(checksum=checksum,
+            defaults={"filename": filename, "original": raw, "format": kind, "data": data,
+                      "findings": findings, "uploaded_by": request.user, "simulated": demo,
+                      "validation": demo_upload.saved_validation() if demo else {}})
+        if demo and not invoice.simulated:
+            return error("Diese Rechnung ist im Demo-Modus nicht verfügbar.", 409)
+        if demo and created:
+            Analysis.objects.create(invoice=invoice, category="Büromaterial",
+                reason="Die Rechnungsposition nennt Ordner und Kopierpapier.",
+                evidence="Ordner und Kopierpapier", model=EXAMPLE_ANALYSIS_MODEL)
+    if not demo and kind == "XRechnung" and invoice.validation.get("status") not in {"accepted", "rejected"}:
         validation = validate_xml(raw)
         if validation:
             Invoice.objects.filter(pk=invoice.pk, validation=invoice.validation).update(validation=validation)
     return JsonResponse({"id": invoice.pk}, status=201 if created else 200)
+
+
+@require_GET
+@access("Erfassung")
+def download_demo_upload(request):
+    if os.getenv("DEMO_MODE") != "1":
+        return error("Keine Demo-Rechnung verfügbar.", 404)
+    return FileResponse(BytesIO(demo_upload.SAMPLE), as_attachment=True,
+                        filename=demo_upload.FILENAME, content_type="application/xml")
 
 
 @require_POST
@@ -294,6 +315,7 @@ urlpatterns = [
     path("", index), path("healthz", health),
     path("api/session", session), path("api/login", sign_in), path("api/logout", sign_out),
     path("api/invoices", listing), path("api/upload", upload), path("api/export", export),
+    path("api/demo/sample-invoice", download_demo_upload),
     path("api/exports", queue_export), path("api/exports/<int:pk>", export_job),
     path("api/exports/<int:pk>/download", export_download),
     path("api/invoices/<int:pk>", detail), path("api/invoices/<int:pk>/original", original),
