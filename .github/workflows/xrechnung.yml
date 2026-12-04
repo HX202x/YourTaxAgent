@@ -1,4 +1,4 @@
-name: Anwendung und XRechnung prüfen
+name: CI/CD
 
 on: [push, pull_request, workflow_dispatch]
 
@@ -72,3 +72,16 @@ jobs:
           name: kosit-reports
           path: ${{ runner.temp }}/kosit/reports/**/*-report.*
           if-no-files-found: ignore
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [application, kosit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency: render-demo
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_SERVICE_ID: ${{ vars.RENDER_SERVICE_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy tested commit and verify health
+        run: python3 scripts/deploy_render.py
