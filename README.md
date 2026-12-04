@@ -1,0 +1,56 @@
+# YourTaxHelper
+
+Deutschsprachige Full-Stack-Anwendung für die interne Prüfung elektronischer Eingangsrechnungen. React und TypeScript, Django, PostgreSQL und optional Gemini.
+
+## Einladungsdemo
+
+Einladungszugang anfordern und die fiktive Rechnung **DEMO-2026-002** öffnen. Die Anwendung zeigt den gespeicherten Kostenkategorievorschlag, die Rechnungsdaten und die implementierten Feldprüfungen. Das vorbefüllte KI-Beispiel ist als simuliert gekennzeichnet.
+
+Die XML-Datei in `taxapp/fixtures/` verwendet UBL 2.1 mit XRechnung-3.0-Profilkennung. Sie enthält einen Leistungszeitraum, eine Softwarelizenz sowie Netto-, Umsatzsteuer- und Bruttobeträge.
+
+Der GitHub-Workflow **Anwendung und XRechnung prüfen** baut die React-Oberfläche und testet den Django-Login, Rollenrechte, die Speicherung der Originaldatei sowie die Freigabe und den CSV-Export mit PostgreSQL. Parallel prüft KoSIT Validator 1.6.3 mit der XRechnung-3.0.2-Konfiguration vom 31. August 2026 die Demorechnung. Der Job erwartet deren Annahme und die Ablehnung einer Variante ohne Käuferreferenz (BR-DE-15). Er veröffentlicht die XML- und HTML-Berichte als Workflow-Artefakt. Der erste Lauf steht noch aus.
+
+Mit Java 11 oder neuer und den [offiziellen KoSIT-Dateien](https://github.com/itplr-kosit/validator-configuration-xrechnung/blob/master/docs/usage.md) lässt sich dieselbe Prüfung lokal starten. Das Ausgabeverzeichnis muss für jeden Lauf neu sein.
+
+```sh
+python scripts/check_xrechnung.py --jar /pfad/validator.jar --config /pfad/config --output pruefberichte
+```
+
+## Lokal starten
+
+```sh
+npm install
+npm run build
+python -m pip install -r requirements.txt
+python manage.py migrate
+```
+
+In PowerShell ein eigenes Demo-Passwort setzen und die Daten anlegen.
+
+```powershell
+$env:DEMO_PASSWORD = "lokales-passwort-ersetzen"
+python manage.py seed_demo
+python manage.py runserver
+```
+
+Danach http://127.0.0.1:8000 öffnen und als `bewerbung` anmelden. Lokal wird standardmäßig SQLite verwendet. Für PostgreSQL die Verbindungs-URL als `DATABASE_URL` bereitstellen. Optional `GEMINI_API_KEY` serverseitig setzen und nur fiktive Daten mit dem kostenlosen Tarif verwenden.
+
+## Berechtigungen
+
+| Gruppe | Rechte |
+|---|---|
+| Erfassung | Rechnungen lesen, Originale herunterladen, hochladen und klassifizieren |
+| Prüfung | Rechnungen lesen, Originale herunterladen, Entscheidung speichern und CSV exportieren |
+| Administration | Rechnungen und deren Prüfverlauf lesen |
+
+Gruppen können kombiniert werden. Benutzer werden intern über Django provisioniert. Es gibt keine öffentliche Registrierung. Die Demo verwendet einen kombinierten Zugang, auf Render sind Upload und Prüfspeicherung absichtlich deaktiviert.
+
+## Architektur
+
+- Django interpretiert ausgewählte UBL- und CII-Felder. Bei ZUGFeRD wird die eingebettete XML-Datei gelesen. Originalbytes und SHA-256 werden separat vom strukturierten Datensatz gespeichert.
+- Die implementierten Feldprüfungen zeigen ausgewählte Prüfindikatoren zu § 14 Abs. 4 UStG. Sie sind eine Vorprüfung. XML-Schemavalidierung, Sonderfälle, Unternehmens-SSO und ein vollständiger Nachweis zum Vorsteuerabzug sind offen.
+- Gemini erhält kurze Positionsbeschreibungen und schlägt eine interne Kostenkategorie vor. Entscheidungen werden zusammen mit dem jeweils letzten Vorschlag und dem Prüfer gespeichert.
+
+## Render
+
+Privates GitHub-Repository mit Render verbinden und das Blueprint aus `render.yaml` anlegen. Ein starkes `DEMO_PASSWORD` (mindestens 16 Zeichen) setzen. Nach erfolgreicher Bereitstellung URL und Zugang separat an eingeladene Personen geben. Die Demo funktioniert ohne Gemini-Schlüssel, mit einem Schlüssel kann sie anhand der fiktiven Beispielrechnung live klassifizieren. Kostenlose Render-Datenbanken laufen nach 30 Tagen ab.
