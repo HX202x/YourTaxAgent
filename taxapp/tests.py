@@ -1,0 +1,86 @@
+import hashlib
+import os
+import re
+from unittest.mock import patch
+from xml.etree import ElementTree
+
+from django.contrib.auth.models import Group, User
+from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase
+
+from .management.commands.seed_demo import SAMPLE
+from .invoices import parse
+from .models import Invoice, Review
+
+
+class InvoiceWorkflowTests(TestCase):
+    def setUp(self):
+        self.addCleanup(patch.stopall)
+        patch.dict(os.environ, {"DEMO_MODE": "0"}).start()
+        self.uploader = User.objects.create_user("erfassung")
+        self.reviewer = User.objects.create_user("pruefung")
+        self.outsider = User.objects.create_user("extern")
+        self.uploader.groups.add(Group.objects.create(name="Erfassung"))
+        self.reviewer.groups.add(Group.objects.create(name="Prüfung"))
+
+    def test_permissions_and_original_retention(self):
+        self.assertEqual(self.client.get("/api/invoices").status_code, 401)
+        self.client.force_login(self.outsider)
+        self.assertEqual(self.client.get("/api/invoices").status_code, 403)
+        self.client.force_login(self.uploader)
+        document = ElementTree.fromstring(SAMPLE)
+        document.remove(document.find("./{*}InvoicePeriod"))
+        raw = ElementTree.tostring(document, encoding="utf-8", xml_declaration=True)
+        created = self.client.post("/api/upload", {"file": SimpleUploadedFile("test.xml", raw)})
+        self.assertEqual(created.status_code, 201)
+        invoice = Invoice.objects.get(pk=created.json()["id"])
+        self.assertEqual(invoice.checksum, hashlib.sha256(raw).hexdigest())
+        self.assertTrue(any(finding["field"] == "service_date" for finding in invoice.findings))
+        url = f"/api/invoices/{invoice.pk}"
+        download = self.client.get(f"{url}/original")
+        self.assertEqual(b"".join(download.streaming_content), raw)
+        decision = {"decision": "freigegeben", "category": "Software-Abonnements", "note": ""}
+        self.assertEqual(self.client.post(f"{url}/review", decision, content_type="application/json").status_code, 403)
+        self.client.force_login(self.reviewer)
+        self.assertEqual(self.client.post(f"{url}/review", decision, content_type="application/json").status_code, 400)
+        decision["note"] = "Leistungszeitraum separat geprüft."
+        self.assertEqual(self.client.post(f"{url}/review", decision, content_type="application/json").status_code, 200)
+        self.assertEqual(Review.objects.get().reviewer, self.reviewer)
+        self.assertContains(self.client.get("/api/export"), "DEMO-2026-002")
+
+    def test_demo_xrechnung_service_period(self):
+        kind, data, findings = parse(SAMPLE, "xrechnung.xml")
+        self.assertEqual(kind, "XRechnung")
+        self.assertEqual(data["amount"], "119.00")
+        self.assertEqual(data["service_date"], "2026-11-01")
+        self.assertEqual(findings, [])
+
+    def test_invited_login_requires_csrf_and_department_role(self):
+        self.uploader.set_password("test-password-for-invited-user")
+        self.uploader.save(update_fields=["password"])
+        self.outsider.set_password("test-password-for-other-user")
+        self.outsider.save(update_fields=["password"])
+        browser = Client(enforce_csrf_checks=True)
+        url = "/api/login"
+        credentials = {"username": self.uploader.username, "password": "test-password-for-invited-user"}
+        self.assertEqual(browser.post(url, credentials, content_type="application/json").status_code, 403)
+        self.assertIsNone(browser.get("/api/session").json()["user"])
+        headers = {"HTTP_X_CSRFTOKEN": browser.cookies["csrftoken"].value}
+        self.assertEqual(browser.post(url, {"username": self.outsider.username,
+            "password": "test-password-for-other-user"}, content_type="application/json", **headers).status_code, 401)
+        self.assertEqual(browser.post(url, credentials, content_type="application/json", **headers).status_code, 200)
+        self.assertEqual(browser.get("/api/session").json()["roles"], ["Erfassung"])
+
+    def test_built_frontend_is_served_with_its_assets(self):
+        if not (settings.BASE_DIR / "web" / "index.html").exists():
+            self.skipTest("React-Build fehlt. npm run build")
+        if not settings.STATIC_ROOT.exists():
+            self.skipTest("Statische Dateien fehlen. python manage.py collectstatic")
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        html = b"".join(page.streaming_content).decode()
+        self.assertIn('lang="de"', html)
+        script = re.search(r'<script[^>]+src="(/assets/[^"]+\.js)"', html)
+        self.assertIsNotNone(script, "JavaScript-Einstiegspunkt fehlt im React-Build")
+        self.assertEqual(self.client.get(script.group(1)).status_code, 200)

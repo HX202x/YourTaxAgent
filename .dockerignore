@@ -1,0 +1,8 @@
+.git
+.venv
+node_modules
+web
+staticfiles
+*.sqlite3
+.env
+__pycache__
