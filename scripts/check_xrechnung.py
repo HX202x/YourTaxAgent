@@ -26,6 +26,8 @@ def verify(jar, config, invoice, accepted):
     accept = assessment is not None and assessment.find(f"./{REPORT_NS}accept") is not None
     reject = assessment is not None and assessment.find(f"./{REPORT_NS}reject") is not None
     if (accept, reject) != (accepted, not accepted):
+        for message in root.findall(f".//{REPORT_NS}message"):
+            print(" ".join(" ".join(message.itertext()).split()))
         raise SystemExit(f"Unerwartete KoSIT-Entscheidung: {reports[0]}")
     if accepted and (completed.returncode != 0 or root.get("valid") != "true"):
         raise SystemExit(f"Die Demorechnung wurde nicht als konform bewertet: {reports[0]}")

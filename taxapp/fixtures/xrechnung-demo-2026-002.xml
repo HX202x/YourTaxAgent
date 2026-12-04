@@ -18,6 +18,7 @@
   <cac:AccountingSupplierParty>
     <cac:Party>
       <cbc:EndpointID schemeID="EM">rechnung@nordlicht.example</cbc:EndpointID>
+      <cac:PartyIdentification><cbc:ID>DEMO-SUPPLIER-001</cbc:ID></cac:PartyIdentification>
       <cac:PostalAddress>
         <cbc:StreetName>Fiktivweg 1</cbc:StreetName>
         <cbc:CityName>Hamburg</cbc:CityName>
