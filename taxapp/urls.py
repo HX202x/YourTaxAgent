@@ -25,6 +25,7 @@ from .models import Analysis, ExportJob, Invoice, Review
 
 ROLES = {"Erfassung", "Prüfung", "Administration"}
 MAX_UPLOAD = 5 * 1024 * 1024
+EXAMPLE_ANALYSIS_MODEL = "Beispielergebnis (simuliert)"
 
 
 def roles(user):
@@ -74,7 +75,8 @@ def session(request):
 def session_state(user):
     return JsonResponse({"user": user.get_username() if user.is_authenticated else None,
                          "roles": roles(user), "categories": CATEGORIES, "demo": os.getenv("DEMO_MODE") == "1",
-                         "batch_export": os.getenv("BATCH_EXPORT_ENABLED") == "1"})
+                         "batch_export": os.getenv("BATCH_EXPORT_ENABLED") == "1",
+                         "live_analysis": bool(os.getenv("GEMINI_API_KEY"))})
 
 
 @require_POST
@@ -159,16 +161,27 @@ def upload(request):
 @access("Erfassung")
 def analyze(request, pk):
     invoice = get_object_or_404(Invoice.objects.defer("original"), pk=pk)
-    if os.getenv("DEMO_MODE") == "1" and not invoice.simulated:
+    demo = os.getenv("DEMO_MODE") == "1"
+    if demo and not invoice.simulated:
         return error("In der Demo können nur Beispieldaten analysiert werden.", 403)
-    if not cache.add(f"analysis:{request.user.pk}", 1, 15):
-        return error("Bitte kurz warten.", 429)
-    try:
-        result = classify(invoice.data["items"])
-    except ValueError as exc:
-        return error(str(exc), 503)
-    Analysis.objects.create(invoice=invoice, **result)
-    return JsonResponse({"ok": True})
+    live = bool(os.getenv("GEMINI_API_KEY"))
+    if live:
+        if not cache.add(f"analysis:{request.user.pk}", 1, 15):
+            return error("Bitte kurz warten.", 429)
+        try:
+            result = classify(invoice.data["items"])
+        except ValueError as exc:
+            message = str(exc)
+        else:
+            analysis = Analysis.objects.create(invoice=invoice, **result)
+            return JsonResponse({"ok": True, "mode": "live", "analysis_id": analysis.pk})
+    else:
+        message = "Live-Klassifizierung ist derzeit nicht verfügbar."
+    if demo:
+        example = invoice.analyses.filter(model=EXAMPLE_ANALYSIS_MODEL).last()
+        if example:
+            return JsonResponse({"ok": True, "mode": "example", "analysis_id": example.pk})
+    return error(message, 503)
 
 
 @require_POST

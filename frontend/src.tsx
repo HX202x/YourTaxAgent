@@ -2,7 +2,8 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
-type Session = { user: string | null; roles: string[]; categories: string[]; demo: boolean; batch_export: boolean };
+type Session = { user: string | null; roles: string[]; categories: string[]; demo: boolean; batch_export: boolean; live_analysis: boolean };
+type AnalysisAction = { mode: "live" | "example"; analysis_id: number };
 type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
 type Invoice = { id: number; supplier: string; number: string; decision: string };
 type Detail = {
@@ -34,6 +35,8 @@ function App() {
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [exportJob, setExportJob] = React.useState<ExportJob | null>(null);
+  const [analysisPending, setAnalysisPending] = React.useState(false);
+  const [analysisNotice, setAnalysisNotice] = React.useState<(AnalysisAction | { error: string }) | null>(null);
 
   async function run(task: () => Promise<void>) {
     setError("");
@@ -81,14 +84,15 @@ function App() {
     return () => { active = false; window.clearTimeout(timer); };
   }, [detail]);
 
-  const analysis = detail?.analyses.at(-1);
+  const analysis = detail?.analyses.find(item => analysisNotice && "analysis_id" in analysisNotice && analysisNotice.analysis_id === item.id)
+    ?? detail?.analyses.at(-1);
   const canUpload = session?.roles.includes("Erfassung");
   const canReview = session?.roles.includes("Prüfung");
   return <>
     <header><span className="brand">YourTaxHelper</span>
       {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
         <button disabled={busy} onClick={() => run(async () => {
-          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null);
+          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null);
         })}>Abmelden</button></div>}
     </header>
     <main>
@@ -127,7 +131,10 @@ function App() {
         <div className="workspace">
           <aside className="panel"><h2>Rechnungen</h2>
             {invoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
-              disabled={busy} onClick={() => run(async () => setDetail(await api<Detail>("/api/invoices/" + item.id)))}>
+              disabled={busy} onClick={() => run(async () => {
+                setAnalysisNotice(null);
+                setDetail(await api<Detail>("/api/invoices/" + item.id));
+              })}>
               <strong>{item.number || "Ohne Rechnungsnummer"}</strong><span>{item.supplier || "Lieferant unbekannt"}</span><small>{item.decision}</small>
             </button>)}
             {!invoices.length && <p>Keine Rechnungen vorhanden.</p>}
@@ -147,9 +154,25 @@ function App() {
               {analysis ? <div className="result"><p className="muted">{analysis.model}</p>
                 <strong>{analysis.category}</strong><p>{analysis.reason}</p><blockquote>{analysis.evidence}</blockquote>
               </div> : <p>Keine Klassifizierung vorhanden.</p>}
-              {canUpload && <button disabled={busy} onClick={() => run(async () => {
-                await api(`/api/invoices/${detail.id}/analyze`, {}); await load(detail.id);
-              })}>KI-Analyse starten</button>}
+              {canUpload && (session.live_analysis || session.demo) && <button disabled={busy} onClick={() => run(async () => {
+                setAnalysisNotice(null);
+                setAnalysisPending(true);
+                try {
+                  const result = await api<AnalysisAction>(`/api/invoices/${detail.id}/analyze`, {});
+                  if (result.mode === "live") await load(detail.id);
+                  setAnalysisNotice(result);
+                } catch (issue) {
+                  setAnalysisNotice({ error: issue instanceof Error ? issue.message : "Analyse fehlgeschlagen." });
+                } finally {
+                  setAnalysisPending(false);
+                }
+              })}>{analysisPending ? "Analyse wird geladen …" : session.live_analysis ? "KI-Analyse starten" : "Beispielanalyse anzeigen"}</button>}
+              {canUpload && !session.live_analysis && !session.demo && <p>Live-Klassifizierung ist nicht eingerichtet.</p>}
+              {analysisNotice && ("error" in analysisNotice ?
+                <p className="warning" role="alert">{analysisNotice.error}</p> :
+                <p role="status">{analysisNotice.mode === "example" ?
+                  "Gespeichertes Beispielergebnis angezeigt. Es wurde keine Live-KI aufgerufen." :
+                  "Live-Analyse abgeschlossen."}</p>)}
               {detail.validation.status && <>
                 <h3>XRechnung-Validierung</h3>
                 <p>{{ pending: "KoSIT-Prüfung läuft", accepted: "Von KoSIT angenommen", rejected: "Von KoSIT abgelehnt", unavailable: "KoSIT-Prüfung nicht verfügbar" }[detail.validation.status]}</p>

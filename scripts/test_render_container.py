@@ -31,6 +31,8 @@ def main():
     invoice = json.loads(get("/api/invoices"))["invoices"][0]
     detail = json.loads(get(f"/api/invoices/{invoice['id']}"))
     assert detail["simulated"] and detail["validation"]["status"] == "accepted"
+    result = post(f"/api/invoices/{invoice['id']}/analyze", {})
+    assert result["mode"] == "example" and result["analysis_id"] == detail["analyses"][0]["id"]
     job = post("/api/exports", {})
     for _ in range(20):
         state = json.loads(get(f"/api/exports/{job['id']}"))["status"]

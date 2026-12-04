@@ -9,7 +9,7 @@ from django.db import transaction
 
 from taxapp.invoices import parse
 from taxapp.models import Analysis, Invoice, Review
-from taxapp.urls import ROLES
+from taxapp.urls import EXAMPLE_ANALYSIS_MODEL, ROLES
 
 SAMPLE_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "xrechnung-demo-2026-002.xml"
 SAMPLE = SAMPLE_PATH.read_bytes()
@@ -42,7 +42,7 @@ class Command(BaseCommand):
         if created:
             Analysis.objects.create(invoice=invoice, category="Software-Abonnements",
                 reason="Die Rechnungsposition beschreibt eine jährliche Softwarelizenz.",
-                evidence="Software-Jahreslizenz", model="Beispielergebnis (simuliert)")
+                evidence="Software-Jahreslizenz", model=EXAMPLE_ANALYSIS_MODEL)
         if invoice.simulated and os.getenv("VALIDATOR_COMMAND"):
             if VALIDATION_ARTIFACT.is_file():
                 artifact = json.loads(VALIDATION_ARTIFACT.read_text(encoding="utf-8"))
