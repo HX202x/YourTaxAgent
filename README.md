@@ -1,6 +1,6 @@
-# YourTaxHelper
+# YourTaxAgent
 
-[![CI checks](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml)
+[![CI checks](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml)
 
 **Deutsch** · [English](README.en.md)
 
