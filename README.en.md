@@ -1,6 +1,6 @@
 # YourTaxHelper
 
-[![CI checks](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml)
+[![CI checks](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml)
 
 [Deutsch](README.md) · **English**
 
@@ -48,7 +48,7 @@ Open [localhost:8000](http://127.0.0.1:8000) and sign in as `bewerbung`. Local d
 
 ## Automated checks
 
-[GitHub Actions](https://github.com/HX202x/YourTaxAgent/actions) builds the React frontend and tests authentication, permissions, original-file retention, review, and CSV export against PostgreSQL. A separate job uses KoSIT Validator 1.6.3 and the XRechnung 3.0.2 configuration to validate the sample and confirm that removing its buyer reference triggers BR-DE-15. XML and HTML reports are available from the workflow run.
+[GitHub Actions](https://github.com/HX202x/YourTaxHelper/actions) builds the React frontend and tests authentication, permissions, original-file retention, review, and CSV export against PostgreSQL. A separate job uses KoSIT Validator 1.6.3 and the XRechnung 3.0.2 configuration to validate the sample and confirm that removing its buyer reference triggers BR-DE-15. XML and HTML reports are available from the workflow run.
 
 To repeat the KoSIT checks locally, use Java 11 or later and the [official KoSIT files](https://github.com/itplr-kosit/validator-configuration-xrechnung/blob/master/docs/usage.md). Use a new output directory for each run.
 

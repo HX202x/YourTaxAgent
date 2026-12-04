@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
-def deploy(service_id, key, commit, repository):
+def deploy(service_id, key, commit, repository, repository_id):
     base = f"https://api.render.com/v1/services/{service_id}"
 
     def api(url, payload=None):
@@ -21,8 +21,17 @@ def deploy(service_id, key, commit, repository):
             return json.load(response)
 
     service = api(base)
-    if service.get("repo", "").removesuffix(".git").casefold() != f"https://github.com/{repository}".casefold():
-        raise SystemExit("Render service is not connected to YourTaxHelper.")
+    linked_repo = service.get("repo", "").rstrip("/").removesuffix(".git")
+    if linked_repo.casefold() != f"https://github.com/{repository}".casefold():
+        match = re.fullmatch(r"https://github\.com/([\w.-]+)/([\w.-]+)", linked_repo, re.IGNORECASE | re.ASCII)
+        if not match:
+            raise SystemExit("Render service is not connected to a GitHub repository.")
+        repo_request = Request(f"https://api.github.com/repos/{match[1]}/{match[2]}",
+                               headers={"Accept": "application/vnd.github+json"})
+        with urlopen(repo_request, timeout=20) as response:
+            linked_repo_id = str(json.load(response)["id"])
+        if linked_repo_id != repository_id:
+            raise SystemExit("Render service is connected to a different GitHub repository.")
     url = service["serviceDetails"]["url"]
     if urlsplit(url).scheme != "https":
         raise SystemExit("Render service URL must use HTTPS.")
@@ -66,4 +75,4 @@ if __name__ == "__main__":
         raise SystemExit("Configure the RENDER_API_KEY secret and RENDER_SERVICE_ID Actions variable.")
     if not re.fullmatch(r"[a-f0-9]{40}", commit):
         raise SystemExit("GITHUB_SHA is not a valid Git commit SHA.")
-    deploy(service_id, key, commit, os.environ["GITHUB_REPOSITORY"])
+    deploy(service_id, key, commit, os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REPOSITORY_ID"])
