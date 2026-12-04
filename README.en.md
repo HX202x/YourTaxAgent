@@ -1,0 +1,59 @@
+# YourTaxHelper
+
+[Deutsch](README.md) · **English**
+
+YourTaxHelper is a German-language full-stack application for in-house tax teams reviewing incoming electronic invoices. It uses React and TypeScript, Django, PostgreSQL, and optional AI-assisted expense categorization.
+
+## What the demo shows
+
+Open the fictional invoice **DEMO-2026-002** with an invited account. The review page shows the original invoice, the extracted fields, a suggested expense category, and results from selected invoice field checks. The preloaded category suggestion is labeled as simulated.
+
+The [sample invoice](taxapp/fixtures/xrechnung-demo-2026-002.xml) uses UBL 2.1 with the XRechnung 3.0 profile. It represents an annual software license and includes the service period, net amount, VAT, and gross amount.
+
+## How it works
+
+- **Invoice intake.** Django parses selected UBL and CII fields and reads the embedded XML in ZUGFeRD PDFs. The database stores the original file bytes, their SHA-256 checksum, and the extracted data.
+- **AI assistance.** With a server-side `GEMINI_API_KEY`, Gemini 2.5 Flash-Lite (`gemini-2.5-flash-lite`) receives short line-item descriptions and suggests an internal expense category with a German explanation and supporting text.
+- **Tax review.** Django checks selected invoice fields relevant to section 14(4) of the German VAT Act (`§ 14 Abs. 4 UStG`). The reviewer records the decision alongside the most recent category suggestion. The implemented checks cover preliminary review.
+- **Access control.** The application uses Django accounts and role-based permissions. Account provisioning is internal.
+
+| Group in the app | Permissions |
+|---|---|
+| Erfassung | View and download invoices, upload files, and request classification |
+| Prüfung | View and download invoices, record review decisions, and export CSV |
+| Administration | View invoices and their review history |
+
+Users may belong to more than one group. The hosted demo uses a combined role and disables uploads and saved review decisions.
+
+## Run locally
+
+```sh
+npm install
+npm run build
+python -m pip install -r requirements.txt
+python manage.py migrate
+```
+
+In PowerShell, set a demo password of at least 16 characters, seed the example, and start Django.
+
+```powershell
+$env:DEMO_PASSWORD = "replace-with-a-local-demo-password"
+python manage.py seed_demo
+python manage.py runserver
+```
+
+Open [localhost:8000](http://127.0.0.1:8000) and sign in as `bewerbung`. Local development defaults to SQLite. Set `DATABASE_URL` to connect PostgreSQL. Use fictional invoices for Gemini free-tier testing.
+
+## Automated checks
+
+[GitHub Actions](https://github.com/HX202x/YourTaxHelper/actions) builds the React frontend and tests authentication, permissions, original-file retention, review, and CSV export against PostgreSQL. A separate job uses KoSIT Validator 1.6.3 and the XRechnung 3.0.2 configuration to validate the sample and confirm that removing its buyer reference triggers BR-DE-15. XML and HTML reports are available from the workflow run.
+
+To repeat the KoSIT checks locally, use Java 11 or later and the [official KoSIT files](https://github.com/itplr-kosit/validator-configuration-xrechnung/blob/master/docs/usage.md). Use a new output directory for each run.
+
+```sh
+python scripts/check_xrechnung.py --jar /path/to/validator.jar --config /path/to/config --output reports
+```
+
+## Deploy to Render
+
+Connect this repository to Render and create a Blueprint from [`render.yaml`](render.yaml). Set a strong `DEMO_PASSWORD` in Render and share the deployed URL and credentials separately with invited reviewers. The saved classification example works without an API key. Live classification requires a server-side `GEMINI_API_KEY`.
