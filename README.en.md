@@ -1,5 +1,7 @@
 # YourTaxHelper
 
+[![CI checks](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml)
+
 [Deutsch](README.md) · **English**
 
 YourTaxHelper is a German-language full-stack application for in-house tax teams reviewing incoming electronic invoices. It uses React and TypeScript, Django, PostgreSQL, and optional AI-assisted expense categorization.

@@ -1,5 +1,7 @@
 # YourTaxHelper
 
+[![CI checks](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml)
+
 **Deutsch** · [English](README.en.md)
 
 Deutschsprachige Full-Stack-Anwendung für die interne Prüfung elektronischer Eingangsrechnungen. React und TypeScript, Django, PostgreSQL und optional Gemini.
