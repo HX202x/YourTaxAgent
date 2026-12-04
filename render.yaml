@@ -9,15 +9,10 @@ services:
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
-        fromDatabase:
-          name: yourtaxhelper-demo-db
-          property: connectionString
+        sync: false
       - key: DEMO_MODE
         value: "1"
       - key: DEMO_PASSWORD
         generateValue: true
       - key: GEMINI_MODEL
         value: gemini-2.5-flash-lite
-databases:
-  - name: yourtaxhelper-demo-db
-    plan: free

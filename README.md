@@ -57,6 +57,6 @@ Gruppen können kombiniert werden. Benutzer werden intern über Django provision
 
 ## Render
 
-In Render ein Blueprint aus `render.yaml` anlegen. Render erzeugt `DEMO_PASSWORD` für das Konto `bewerbung`. URL und Zugang separat an eingeladene Personen geben. Die Demo zeigt das gespeicherte Klassifizierungsbeispiel. Mit `GEMINI_API_KEY` kann sie die fiktive Rechnung live klassifizieren. Kostenlose Render-Datenbanken laufen nach 30 Tagen ab.
+Eine eigene PostgreSQL-Datenbank bei Neon anlegen und beim Erstellen des Render-Blueprints aus `render.yaml` die SSL-Verbindungs-URL als `DATABASE_URL` hinterlegen. Render erzeugt `DEMO_PASSWORD` für das Konto `bewerbung`. URL und Zugang separat an eingeladene Personen geben. Die Demo zeigt das gespeicherte Klassifizierungsbeispiel. Mit `GEMINI_API_KEY` kann sie die fiktive Rechnung live klassifizieren.
 
 In GitHub Actions den Render-API-Schlüssel als Secret `RENDER_API_KEY` und die Web-Service-ID als Variable `RENDER_SERVICE_ID` hinterlegen. Nach erfolgreichen Prüfungen stellt der CI/CD-Workflow den geprüften Commit von `main` bereit. Er überprüft, ob der Commit auf Render live ist und der datenbankgestützte Endpunkt `/healthz` antwortet.

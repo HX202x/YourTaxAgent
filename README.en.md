@@ -58,6 +58,6 @@ python scripts/check_xrechnung.py --jar /path/to/validator.jar --config /path/to
 
 ## Deploy to Render
 
-Create a Render Blueprint from [`render.yaml`](render.yaml). Render generates `DEMO_PASSWORD` for the `bewerbung` account. Share the deployed URL and credentials separately with invited reviewers. The saved classification example works without an API key. Live classification requires a server-side `GEMINI_API_KEY`.
+Create a separate PostgreSQL database on Neon and enter its SSL connection URL as `DATABASE_URL` when creating the Render Blueprint from [`render.yaml`](render.yaml). Render generates `DEMO_PASSWORD` for the `bewerbung` account. Share the deployed URL and credentials separately with invited reviewers. The saved classification example works without an API key. Live classification requires a server-side `GEMINI_API_KEY`.
 
 In the GitHub repository's Actions settings, add the Render API credential as the `RENDER_API_KEY` secret and the web service ID as the `RENDER_SERVICE_ID` variable. The CI/CD workflow deploys the tested commit on `main` after both checks pass. It verifies Render's live deployment status and the database-backed `/healthz` endpoint before reporting success.

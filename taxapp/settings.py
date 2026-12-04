@@ -21,6 +21,8 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+if PUBLIC_HOST and not os.getenv("DATABASE_URL"):
+    raise RuntimeError("DATABASE_URL muss auf Render gesetzt sein.")
 DATABASES = {"default": dj_database_url.config(default=f"sqlite:///{(BASE_DIR / 'local.sqlite3').as_posix()}")}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LANGUAGE_CODE = "de"
