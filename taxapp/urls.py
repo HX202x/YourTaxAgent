@@ -18,9 +18,11 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 from io import BytesIO
+from io import StringIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from . import demo_upload
-from .invoices import CATEGORIES, classify, parse
+from .invoices import CATEGORIES, classify, classify_demo_batch, parse
 from .extensions import validate_xml
 from .models import Analysis, ExportJob, Invoice, Review
 
@@ -144,29 +146,42 @@ def upload(request):
         return error("Bitte eine Datei bis 5 MB auswählen.")
     raw = file.read()
     checksum = hashlib.sha256(raw).hexdigest()
-    if demo and checksum != demo_upload.CHECKSUM:
-        return error("Bitte laden Sie die bereitgestellte fiktive XML-Beispielrechnung herunter und unverändert hoch.", 400)
-    filename = demo_upload.FILENAME if demo else file.name
+    if demo:
+        sample = demo_upload.BY_CHECKSUM.get(checksum)
+        if not sample:
+            return error("Bitte laden Sie eine fiktive XML-Beispielrechnung aus dem Download unverändert hoch.", 400)
+        try:
+            with transaction.atomic():
+                invoice, created = store_demo_invoice(sample, request.user)
+        except ValueError as exc:
+            return error(str(exc), 409)
+        return JsonResponse({"id": invoice.pk}, status=201 if created else 200)
     try:
-        kind, data, findings = parse(raw, filename)
+        kind, data, findings = parse(raw, file.name)
     except Exception:
         return error("Die Rechnung konnte nicht gelesen werden. Unterstützt: Rechnungs-XML und ZUGFeRD-PDF.")
-    with transaction.atomic():
-        invoice, created = Invoice.objects.get_or_create(checksum=checksum,
-            defaults={"filename": filename, "original": raw, "format": kind, "data": data,
-                      "findings": findings, "uploaded_by": request.user, "simulated": demo,
-                      "validation": demo_upload.saved_validation() if demo else {}})
-        if demo and not invoice.simulated:
-            return error("Diese Rechnung ist im Demo-Modus nicht verfügbar.", 409)
-        if demo and created:
-            Analysis.objects.create(invoice=invoice, category="Büromaterial",
-                reason="Die Rechnungsposition nennt Ordner und Kopierpapier.",
-                evidence="Ordner und Kopierpapier", model=EXAMPLE_ANALYSIS_MODEL)
-    if not demo and kind == "XRechnung" and invoice.validation.get("status") not in {"accepted", "rejected"}:
+    invoice, created = Invoice.objects.get_or_create(checksum=checksum,
+        defaults={"filename": file.name, "original": raw, "format": kind, "data": data,
+                  "findings": findings, "uploaded_by": request.user})
+    if kind == "XRechnung" and invoice.validation.get("status") not in {"accepted", "rejected"}:
         validation = validate_xml(raw)
         if validation:
             Invoice.objects.filter(pk=invoice.pk, validation=invoice.validation).update(validation=validation)
     return JsonResponse({"id": invoice.pk}, status=201 if created else 200)
+
+
+def store_demo_invoice(sample, user):
+    kind, data, findings = parse(sample.original, sample.filename)
+    invoice, created = Invoice.objects.get_or_create(checksum=sample.checksum,
+        defaults={"filename": sample.filename, "original": sample.original, "format": kind, "data": data,
+                  "findings": findings, "uploaded_by": user, "simulated": True,
+                  "validation": demo_upload.saved_validation(sample.checksum)})
+    if not invoice.simulated:
+        raise ValueError("Diese Rechnung ist im Demo-Modus nicht verfügbar.")
+    if created:
+        Analysis.objects.create(invoice=invoice, category=sample.category,
+            reason="Vorbereitete Beispielklassifizierung.", evidence=sample.item, model=EXAMPLE_ANALYSIS_MODEL)
+    return invoice, created
 
 
 @require_GET
@@ -176,6 +191,50 @@ def download_demo_upload(request):
         return error("Keine Demo-Rechnung verfügbar.", 404)
     return FileResponse(BytesIO(demo_upload.SAMPLE), as_attachment=True,
                         filename=demo_upload.FILENAME, content_type="application/xml")
+
+
+@require_GET
+@access("Erfassung")
+def download_demo_pack(request):
+    if os.getenv("DEMO_MODE") != "1":
+        return error("Keine Demo-Rechnungen verfügbar.", 404)
+    buffer = BytesIO()
+    expected = StringIO()
+    writer = csv.writer(expected, delimiter=";")
+    writer.writerow(["Datei", "Rechnungsnummer", "Rechnungsposition", "Erwartete Kostenkategorie"])
+    with ZipFile(buffer, "w", ZIP_DEFLATED) as archive:
+        for sample in demo_upload.SAMPLES:
+            archive.writestr(sample.filename, sample.original)
+            writer.writerow([sample.filename, sample.number, sample.item, sample.category])
+        archive.writestr("erwartete-kategorien.csv", expected.getvalue().encode("utf-8-sig"))
+    buffer.seek(0)
+    return FileResponse(buffer, as_attachment=True, filename="20-demo-xrechnungen.zip",
+                        content_type="application/zip")
+
+
+@require_POST
+@access("Erfassung")
+def analyze_demo_pack(request):
+    if os.getenv("DEMO_MODE") != "1":
+        return error("Der Demo-Stapel ist nicht verfügbar.", 404)
+    if not os.getenv("GEMINI_API_KEY"):
+        return error("Für den Stapel ist eine Live-KI-Verbindung erforderlich.", 503)
+    if not cache.add(f"analysis:{request.user.pk}", 1, 60):
+        return error("Bitte kurz warten.", 429)
+    samples = demo_upload.SAMPLES
+    try:
+        results = classify_demo_batch({sample.number: [sample.item] for sample in samples})
+        with transaction.atomic():
+            rows = []
+            for sample in samples:
+                invoice, _ = store_demo_invoice(sample, request.user)
+                result = results[sample.number]
+                Analysis.objects.create(invoice=invoice, **result)
+                rows.append({"id": invoice.pk, "number": sample.number, "item": sample.item,
+                             "expected": sample.category, **result})
+    except ValueError as exc:
+        return error(str(exc), 503)
+    return JsonResponse({"results": rows})
 
 
 @require_POST
@@ -316,6 +375,7 @@ urlpatterns = [
     path("api/session", session), path("api/login", sign_in), path("api/logout", sign_out),
     path("api/invoices", listing), path("api/upload", upload), path("api/export", export),
     path("api/demo/sample-invoice", download_demo_upload),
+    path("api/demo/sample-pack", download_demo_pack), path("api/demo/analyze-pack", analyze_demo_pack),
     path("api/exports", queue_export), path("api/exports/<int:pk>", export_job),
     path("api/exports/<int:pk>/download", export_download),
     path("api/invoices/<int:pk>", detail), path("api/invoices/<int:pk>/original", original),

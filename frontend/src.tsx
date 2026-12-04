@@ -4,6 +4,7 @@ import "./style.css";
 
 type Session = { user: string | null; roles: string[]; categories: string[]; demo: boolean; batch_export: boolean; live_analysis: boolean };
 type AnalysisAction = { mode: "live" | "example"; analysis_id: number };
+type BatchResult = { id: number; number: string; item: string; expected: string; category: string; model: string };
 type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
 type Invoice = { id: number; supplier: string; number: string; decision: string };
 type Detail = {
@@ -38,6 +39,8 @@ function App() {
   const [analysisPending, setAnalysisPending] = React.useState(false);
   const [analysisNotice, setAnalysisNotice] = React.useState<(AnalysisAction | { error: string }) | null>(null);
   const [uploadPending, setUploadPending] = React.useState(false);
+  const [batchPending, setBatchPending] = React.useState(false);
+  const [batchResults, setBatchResults] = React.useState<BatchResult[]>([]);
   const preview = React.useRef<HTMLDialogElement>(null);
 
   async function run(task: () => Promise<void>) {
@@ -107,7 +110,7 @@ function App() {
     <header><span className="brand">YourTaxHelper</span>
       {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
         <button disabled={busy} onClick={() => run(async () => {
-          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null);
+          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setBatchResults([]);
         })}>Abmelden</button></div>}
     </header>
     <main>
@@ -129,8 +132,19 @@ function App() {
         {canUpload && <section className="panel invoice-upload">
           <h2>Elektronische Rechnung hochladen</h2>
           {session.demo && <p className="muted">
-            <a href="/api/demo/sample-invoice">Fiktive XML-Beispielrechnung herunterladen</a>. Die Online-Demo akzeptiert diese Beispieldatei.
+            <a href="/api/demo/sample-invoice">Einzelne XML-Beispielrechnung</a> · <a href="/api/demo/sample-pack">20 XRechnungen herunterladen (ZIP)</a>. Die Online-Demo akzeptiert diese Beispieldateien.
           </p>}
+          {session.demo && <button disabled={busy || !session.live_analysis} onClick={() => run(async () => {
+            setAnalysisNotice(null);
+            setBatchPending(true);
+            try {
+              const { results } = await api<{ results: BatchResult[] }>("/api/demo/analyze-pack", {});
+              setBatchResults(results);
+              await load(results[0]?.id);
+            } finally {
+              setBatchPending(false);
+            }
+          })}>{batchPending ? "20 Rechnungen werden analysiert …" : "20 Demo-Rechnungen mit KI klassifizieren"}</button>}
           <form onSubmit={event => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -151,6 +165,20 @@ function App() {
             <label>Datei auswählen <input type="file" name="file" accept={session.demo ? ".xml" : ".xml,.pdf"} required /></label>
             <button className="primary" disabled={busy}>{uploadPending ? "Rechnung wird verarbeitet …" : "Hochladen und klassifizieren"}</button>
           </form>
+        </section>}
+        {batchResults.length > 0 && <section className="panel invoice-upload">
+          <h2>KI-Klassifizierung der Demo-Rechnungen</h2>
+          <p role="status">{batchResults.filter(row => row.category === row.expected).length} von {batchResults.length} Vorschlägen stimmen mit den erwarteten Kategorien überein. Modell: {batchResults[0].model}.</p>
+          <div className="batch-table"><table>
+            <thead><tr><th>Rechnung</th><th>Position</th><th>KI-Kategorie</th><th>Erwartet</th></tr></thead>
+            <tbody>{batchResults.map(row => <tr key={row.number}>
+              <td><button disabled={busy} onClick={() => run(async () => {
+                setAnalysisNotice(null);
+                setDetail(await api<Detail>(`/api/invoices/${row.id}`));
+              })}>{row.number}</button></td>
+              <td>{row.item}</td><td>{row.category}</td><td>{row.expected}</td>
+            </tr>)}</tbody>
+          </table></div>
         </section>}
         {canReview && session.batch_export && <form className="upload panel" onSubmit={event => {
           event.preventDefault();
