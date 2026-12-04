@@ -6,3 +6,6 @@ node_modules/
 staticfiles/
 web/assets/
 web/index.html
+services/validator/target/
+services/exporter/exporter
+services/exporter/exporter.exe

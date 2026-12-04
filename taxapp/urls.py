@@ -2,12 +2,15 @@ import csv
 import hashlib
 import json
 import os
+import re
+from datetime import date
 from functools import wraps
 
 from django.conf import settings
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.core.cache import cache
 from django.db import DatabaseError, connection, transaction
+from django.db.models import OuterRef, Subquery
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path
@@ -16,7 +19,8 @@ from django.views.decorators.http import require_GET, require_POST
 from io import BytesIO
 
 from .invoices import CATEGORIES, classify, parse
-from .models import Analysis, Invoice, Review
+from .extensions import validate_xml
+from .models import Analysis, ExportJob, Invoice, Review
 
 ROLES = {"Erfassung", "Prüfung", "Administration"}
 MAX_UPLOAD = 5 * 1024 * 1024
@@ -68,7 +72,8 @@ def session(request):
 
 def session_state(user):
     return JsonResponse({"user": user.get_username() if user.is_authenticated else None,
-                         "roles": roles(user), "categories": CATEGORIES, "demo": os.getenv("DEMO_MODE") == "1"})
+                         "roles": roles(user), "categories": CATEGORIES, "demo": os.getenv("DEMO_MODE") == "1",
+                         "batch_export": os.getenv("BATCH_EXPORT_ENABLED") == "1"})
 
 
 @require_POST
@@ -115,7 +120,7 @@ def detail(request, pk):
     reviews = list(invoice.reviews.values("category", "decision", "note", "reviewer__username", "created_at"))
     return JsonResponse({"id": pk, "data": invoice.data, "format": invoice.format, "filename": invoice.filename,
                          "checksum": invoice.checksum, "findings": invoice.findings, "simulated": invoice.simulated,
-                         "analyses": analyses, "reviews": reviews})
+                         "analyses": analyses, "reviews": reviews, "validation": invoice.validation})
 
 
 @require_GET
@@ -142,6 +147,10 @@ def upload(request):
     invoice, created = Invoice.objects.get_or_create(checksum=hashlib.sha256(raw).hexdigest(),
         defaults={"filename": file.name, "original": raw, "format": kind, "data": data,
                   "findings": findings, "uploaded_by": request.user})
+    if kind == "XRechnung" and invoice.validation.get("status") not in {"accepted", "rejected"}:
+        validation = validate_xml(raw)
+        if validation:
+            Invoice.objects.filter(pk=invoice.pk, validation=invoice.validation).update(validation=validation)
     return JsonResponse({"id": invoice.pk}, status=201 if created else 200)
 
 
@@ -173,7 +182,7 @@ def review(request, pk):
         return error("Bitte Kategorie und Entscheidung prüfen.")
     with transaction.atomic():
         invoice = get_object_or_404(Invoice.objects.select_for_update().defer("original"), pk=pk)
-        if invoice.findings and decision == "freigegeben" and not note.strip():
+        if (invoice.findings or invoice.validation.get("status") == "rejected") and decision == "freigegeben" and not note.strip():
             return error("Bitte begründen Sie die Freigabe trotz Prüfhinweis.")
         Review.objects.create(invoice=invoice, analysis=invoice.analyses.last(), reviewer=request.user,
                               category=category, decision=decision, note=note)
@@ -197,6 +206,52 @@ def export(request):
     return response
 
 
+@require_POST
+@access("Prüfung")
+def queue_export(request):
+    if os.getenv("BATCH_EXPORT_ENABLED") != "1" or os.getenv("DEMO_MODE") == "1":
+        return error("Stapelexport ist nicht verfügbar.", 403)
+    month = body(request).get("month")
+    if not isinstance(month, str) or not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
+        return error("Bitte einen Monat wählen.")
+    year, number = map(int, month.split("-"))
+    if not 2000 <= year <= 2099:
+        return error("Bitte einen Monat zwischen 2000 und 2099 wählen.")
+    first = date(year, number, 1)
+    end = date(year + (number == 12), number % 12 + 1, 1)
+    latest = Review.objects.filter(invoice=OuterRef("pk")).order_by("-id")
+    invoices = Invoice.objects.annotate(
+        decision=Subquery(latest.values("decision")[:1]),
+        reviewed=Subquery(latest.values("created_at")[:1]),
+        category=Subquery(latest.values("category")[:1]),
+    ).filter(decision="freigegeben", reviewed__date__gte=first, reviewed__date__lt=end).order_by("id")
+    rows = [[data[field] for field in ("number", "supplier", "amount", "currency")] + [category]
+            for data, category in invoices.values_list("data", "category")[:10001]]
+    if len(rows) > 10000:
+        return error("Der Export enthält mehr als 10.000 Rechnungen.")
+    with transaction.atomic():
+        get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        if ExportJob.objects.filter(requested_by=request.user, status__in=["queued", "running"]).exists():
+            return error("Ein Export ist bereits in Arbeit.", 409)
+        job = ExportJob.objects.create(requested_by=request.user, month=month, rows=rows)
+    return JsonResponse({"id": job.pk, "status": job.status}, status=202)
+
+
+@require_GET
+@access("Prüfung")
+def export_job(request, pk):
+    job = get_object_or_404(ExportJob.objects.defer("rows", "csv"), pk=pk, requested_by=request.user)
+    return JsonResponse({"id": job.pk, "status": job.status})
+
+
+@require_GET
+@access("Prüfung")
+def export_download(request, pk):
+    job = get_object_or_404(ExportJob.objects.defer("rows"), pk=pk, requested_by=request.user, status="ready")
+    return FileResponse(BytesIO(job.csv), as_attachment=True, filename=f"freigegeben-{job.month}.csv",
+                        content_type="text/csv; charset=utf-8")
+
+
 @require_GET
 def health(request):
     try:
@@ -211,6 +266,8 @@ urlpatterns = [
     path("", index), path("healthz", health),
     path("api/session", session), path("api/login", sign_in), path("api/logout", sign_out),
     path("api/invoices", listing), path("api/upload", upload), path("api/export", export),
+    path("api/exports", queue_export), path("api/exports/<int:pk>", export_job),
+    path("api/exports/<int:pk>/download", export_download),
     path("api/invoices/<int:pk>", detail), path("api/invoices/<int:pk>/original", original),
     path("api/invoices/<int:pk>/analyze", analyze), path("api/invoices/<int:pk>/review", review),
 ]
