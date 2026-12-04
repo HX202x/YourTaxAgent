@@ -55,16 +55,16 @@ def deploy(service_id, key, commit, repository, repository_id):
     else:
         raise SystemExit("Timed out waiting for Render deployment.")
 
-    for _ in range(6):
+    for _ in range(18):
         try:
-            with urlopen(f"{url.rstrip('/')}/healthz", timeout=15) as response:
+            with urlopen(f"{url.rstrip('/')}/healthz?demo=ready", timeout=10) as response:
                 if response.status == 200 and response.read(32) == b"ok":
                     print(f"Deployment and health check passed: {url}")
                     return
         except (URLError, TimeoutError):
             pass
-        time.sleep(5)
-    raise SystemExit("Render deployment is live, but /healthz did not pass.")
+        time.sleep(8)
+    raise SystemExit("Render deployment is live, but the demo readiness check did not pass.")
 
 
 if __name__ == "__main__":

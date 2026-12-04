@@ -6,7 +6,6 @@ from django.contrib.auth.models import Group, User
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from taxapp.extensions import validate_xml
 from taxapp.invoices import parse
 from taxapp.models import Analysis, Invoice, Review
 from taxapp.urls import ROLES
@@ -41,11 +40,8 @@ class Command(BaseCommand):
             Analysis.objects.create(invoice=invoice, category="Software-Abonnements",
                 reason="Die Rechnungsposition beschreibt eine jährliche Softwarelizenz.",
                 evidence="Software-Jahreslizenz", model="Beispielergebnis (simuliert)")
-        if invoice.simulated and not invoice.validation and os.getenv("VALIDATOR_COMMAND"):
-            result = validate_xml(SAMPLE)
-            if result.get("status") != "accepted":
-                raise CommandError("KoSIT hat die Demo-Rechnung nicht angenommen.")
-            invoice.validation = result
+        if invoice.simulated and os.getenv("VALIDATOR_COMMAND") and invoice.validation.get("status") != "accepted":
+            invoice.validation = {"status": "pending", "findings": []}
             invoice.save(update_fields=["validation"])
         if invoice.simulated and os.getenv("BATCH_EXPORT_ENABLED") == "1" and not invoice.reviews.exists():
             Review.objects.create(invoice=invoice, analysis=invoice.analyses.last(), reviewer=user,

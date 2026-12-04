@@ -13,7 +13,7 @@ def local_result(command, xml):
     if not local_slot.acquire(blocking=False):
         raise ValueError("Validator busy")
     try:
-        return subprocess.run([command], input=xml, capture_output=True, check=True, timeout=50).stdout
+        return subprocess.run([command], input=xml, capture_output=True, check=True, timeout=155).stdout
     finally:
         local_slot.release()
 

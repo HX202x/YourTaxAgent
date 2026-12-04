@@ -24,7 +24,7 @@ def post(path, payload):
 
 
 def main():
-    assert get("/healthz") == b"ok"
+    assert get("/healthz?demo=ready") == b"ok"
     get("/api/session")
     session = post("/api/login", {"username": "bewerbung", "password": "container-smoke-only-password"})
     assert session["demo"] and session["batch_export"]
