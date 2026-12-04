@@ -3,6 +3,7 @@ services:
     name: yourtaxhelper-demo
     runtime: docker
     plan: free
+    autoDeployTrigger: "off"
     healthCheckPath: /healthz
     envVars:
       - key: DJANGO_SECRET_KEY
@@ -14,7 +15,7 @@ services:
       - key: DEMO_MODE
         value: "1"
       - key: DEMO_PASSWORD
-        sync: false
+        generateValue: true
       - key: GEMINI_MODEL
         value: gemini-2.5-flash-lite
 databases:

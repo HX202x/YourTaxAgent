@@ -7,7 +7,7 @@ from functools import wraps
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
-from django.db import transaction
+from django.db import DatabaseError, connection, transaction
 from django.http import FileResponse, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path
@@ -197,8 +197,18 @@ def export(request):
     return response
 
 
+@require_GET
+def health(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        return HttpResponse("unavailable", status=503)
+    return HttpResponse("ok")
+
+
 urlpatterns = [
-    path("", index), path("healthz", lambda request: HttpResponse("ok")),
+    path("", index), path("healthz", health),
     path("api/session", session), path("api/login", sign_in), path("api/logout", sign_out),
     path("api/invoices", listing), path("api/upload", upload), path("api/export", export),
     path("api/invoices/<int:pk>", detail), path("api/invoices/<int:pk>/original", original),

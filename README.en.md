@@ -1,6 +1,6 @@
 # YourTaxHelper
 
-[![CI checks](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxHelper/actions/workflows/xrechnung.yml)
+[![CI checks](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml)
 
 [Deutsch](README.md) · **English**
 
@@ -48,7 +48,7 @@ Open [localhost:8000](http://127.0.0.1:8000) and sign in as `bewerbung`. Local d
 
 ## Automated checks
 
-[GitHub Actions](https://github.com/HX202x/YourTaxHelper/actions) builds the React frontend and tests authentication, permissions, original-file retention, review, and CSV export against PostgreSQL. A separate job uses KoSIT Validator 1.6.3 and the XRechnung 3.0.2 configuration to validate the sample and confirm that removing its buyer reference triggers BR-DE-15. XML and HTML reports are available from the workflow run.
+[GitHub Actions](https://github.com/HX202x/YourTaxAgent/actions) builds the React frontend and tests authentication, permissions, original-file retention, review, and CSV export against PostgreSQL. A separate job uses KoSIT Validator 1.6.3 and the XRechnung 3.0.2 configuration to validate the sample and confirm that removing its buyer reference triggers BR-DE-15. XML and HTML reports are available from the workflow run.
 
 To repeat the KoSIT checks locally, use Java 11 or later and the [official KoSIT files](https://github.com/itplr-kosit/validator-configuration-xrechnung/blob/master/docs/usage.md). Use a new output directory for each run.
 
@@ -58,4 +58,6 @@ python scripts/check_xrechnung.py --jar /path/to/validator.jar --config /path/to
 
 ## Deploy to Render
 
-Connect this repository to Render and create a Blueprint from [`render.yaml`](render.yaml). Set a strong `DEMO_PASSWORD` in Render and share the deployed URL and credentials separately with invited reviewers. The saved classification example works without an API key. Live classification requires a server-side `GEMINI_API_KEY`.
+Create a Render Blueprint from [`render.yaml`](render.yaml). Render generates `DEMO_PASSWORD` for the `bewerbung` account. Share the deployed URL and credentials separately with invited reviewers. The saved classification example works without an API key. Live classification requires a server-side `GEMINI_API_KEY`.
+
+In the GitHub repository's Actions settings, add the Render API credential as the `RENDER_API_KEY` secret and the web service ID as the `RENDER_SERVICE_ID` variable. The CI/CD workflow deploys the tested commit on `main` after both checks pass. It verifies Render's live deployment status and the database-backed `/healthz` endpoint before reporting success.

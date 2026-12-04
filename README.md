@@ -1,4 +1,4 @@
-# YourTaxAgent
+# YourTaxHelper
 
 [![CI checks](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml/badge.svg?branch=main&event=push)](https://github.com/HX202x/YourTaxAgent/actions/workflows/xrechnung.yml)
 
@@ -57,4 +57,6 @@ Gruppen können kombiniert werden. Benutzer werden intern über Django provision
 
 ## Render
 
-Dieses GitHub-Repository mit Render verbinden und das Blueprint aus `render.yaml` anlegen. Ein starkes `DEMO_PASSWORD` (mindestens 16 Zeichen) setzen. Nach erfolgreicher Bereitstellung URL und Zugang separat an eingeladene Personen geben. Die Demo funktioniert ohne Gemini-Schlüssel, mit einem Schlüssel kann sie anhand der fiktiven Beispielrechnung live klassifizieren. Kostenlose Render-Datenbanken laufen nach 30 Tagen ab.
+In Render ein Blueprint aus `render.yaml` anlegen. Render erzeugt `DEMO_PASSWORD` für das Konto `bewerbung`. URL und Zugang separat an eingeladene Personen geben. Die Demo zeigt das gespeicherte Klassifizierungsbeispiel. Mit `GEMINI_API_KEY` kann sie die fiktive Rechnung live klassifizieren. Kostenlose Render-Datenbanken laufen nach 30 Tagen ab.
+
+In GitHub Actions den Render-API-Schlüssel als Secret `RENDER_API_KEY` und die Web-Service-ID als Variable `RENDER_SERVICE_ID` hinterlegen. Nach erfolgreichen Prüfungen stellt der CI/CD-Workflow den geprüften Commit von `main` bereit. Er überprüft, ob der Commit auf Render live ist und der datenbankgestützte Endpunkt `/healthz` antwortet.
