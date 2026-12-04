@@ -35,6 +35,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY manage.py .
 COPY taxapp ./taxapp
 COPY scripts/start_render.py ./start_render.py
+COPY scripts/build_demo_validation.py ./build_demo_validation.py
 COPY scripts/validate_invoice.sh /opt/validate-invoice
 COPY --from=exporter /go-exporter /opt/go-exporter
 COPY --from=validator /src/target/invoice-validator-0.1.0.jar /opt/validator/invoice-validator.jar
@@ -42,4 +43,5 @@ COPY --from=validator /kosit /opt/kosit
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
 COPY --from=frontend /app/web ./web
 RUN sed -i 's/\r$//' /opt/validate-invoice && chmod 755 /opt/validate-invoice && python manage.py collectstatic --noinput
+RUN python build_demo_validation.py
 CMD ["python", "start_render.py"]
