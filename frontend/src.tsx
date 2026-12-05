@@ -44,7 +44,7 @@ function App() {
   const [analysisNotice, setAnalysisNotice] = React.useState<(AnalysisAction | { error: string }) | null>(null);
   const [uploadPending, setUploadPending] = React.useState(false);
   const [hasUploadFile, setHasUploadFile] = React.useState(false);
-  const [queue, setQueue] = React.useState<Queue | "Alle">("Alle");
+  const [queue, setQueue] = React.useState<Queue | "Alle" | null>(null);
   const [reviewers, setReviewers] = React.useState<{ id: number; username: string }[]>([]);
   const preview = React.useRef<HTMLDialogElement>(null);
   const analysisOutput = React.useRef<HTMLTextAreaElement>(null);
@@ -119,7 +119,7 @@ function App() {
   const canAnalyze = session?.live_analysis || session?.demo;
   const canReview = session?.roles.includes("Prüfung");
   const canAssign = session?.roles.includes("Administration");
-  const visibleInvoices = queue === "Alle" ? invoices : invoices.filter(invoice => invoice.task === queue);
+  const visibleInvoices = queue === null ? [] : queue === "Alle" ? invoices : invoices.filter(invoice => invoice.task === queue);
   const taskLabels = { Erfassung: "Bei der Erfassung", Prüfung: "In der Steuerprüfung", Fertig: "Freigegeben" };
   React.useEffect(() => {
     if (!canAssign) return;
@@ -133,7 +133,7 @@ function App() {
     <header><span className="brand">YourTaxHelper</span>
       {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
         <button disabled={busy} onClick={() => run(async () => {
-          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setHasUploadFile(false); setReviewers([]); setQueue("Alle");
+          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setHasUploadFile(false); setReviewers([]); setQueue(null);
         })}>Abmelden</button></div>}
     </header>
     <main>
@@ -176,6 +176,7 @@ function App() {
                 form.reset();
                 setHasUploadFile(false);
                 await load(result.id);
+                setQueue(current => current === null ? "Alle" : current);
                 if (canAnalyze) await analyzeInvoice(result.id);
               } finally {
                 setUploadPending(false);
@@ -223,9 +224,9 @@ function App() {
               <strong>{item.number || "Ohne Rechnungsnummer"}</strong><span>{item.supplier || "Lieferant unbekannt"}</span>
               <small>{taskLabels[item.task]}{item.task === "Prüfung" && item.assigned_reviewer && ` · ${item.assigned_reviewer}`}</small>
             </button>)}
-            {!visibleInvoices.length && <p>Keine Rechnungen in dieser Ansicht.</p>}
+            {queue !== null && !visibleInvoices.length && <p>Keine Rechnungen in dieser Ansicht.</p>}
           </aside>
-          {detail && <div>
+          {queue !== null && detail && <div>
             <section className="panel">
               <dialog className="invoice-preview panel" ref={preview} aria-labelledby="invoice-preview-title">
                 <div className="title">
