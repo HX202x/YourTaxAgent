@@ -47,7 +47,7 @@ Danach http://127.0.0.1:8000 öffnen und als `bewerbung` anmelden. Lokal wird st
 | Prüfung | Rechnungen lesen, Originale herunterladen, Entscheidung speichern und CSV exportieren |
 | Administration | Rechnungen und deren Prüfverlauf lesen |
 
-Gruppen können kombiniert werden. Benutzer werden intern über Django provisioniert. Es gibt keine öffentliche Registrierung. Die Demo verwendet einen kombinierten Zugang, auf Render sind Upload und Prüfspeicherung absichtlich deaktiviert.
+Gruppen können kombiniert werden. Benutzer werden intern über Django provisioniert. Es gibt keine öffentliche Registrierung. Die Render-Demo verwendet drei getrennte Zugänge. Upload und Prüfung sind auf die fiktiven Beispielrechnungen beschränkt.
 
 ## Architektur
 
@@ -67,4 +67,12 @@ Java führt KoSIT aus, Kotlin und Spring Boot stellen den authentifizierten XML-
 
 Mit `go build` in `services/exporter` den CSV-Exporter bauen. Den absoluten Programmpfad als `GO_EXPORT_BINARY` setzen und `python manage.py run_export_worker` mit derselben Datenbank starten. Im Webdienst `BATCH_EXPORT_ENABLED=1` setzen. Prüfende können monatliche Exporte nach Freigabedatum anfordern und ihre fertigen CSV-Dateien herunterladen. Fehlgeschlagene Exporte werden bis zu dreimal versucht. Vor dem Start die Django-Migrationen ausführen.
 
-Das Render-Image enthält den Go-Worker und startet den Java-/Kotlin-Validator bei Bedarf. Beim Image-Build wird die fiktive Rechnung mit Java/Kotlin und KoSIT validiert. Beim Start gleicht Django das Ergebnis mit der Originaldatei ab und legt eine Beispielfreigabe an. Prüfende können die Beispiel-CSV erstellen und herunterladen. Die Online-Demo akzeptiert die bereitgestellte fiktive XML-Datei. Nach dem Upload startet die Klassifizierung und die Rechnung lässt sich in einer Lesansicht öffnen. Die manuelle Freigabe ist in der Online-Demo deaktiviert.
+Das Render-Image enthält den Go-Worker und startet den Java-/Kotlin-Validator bei Bedarf. Beim Image-Build wird die fiktive Rechnung mit Java/Kotlin und KoSIT validiert. Beim Start gleicht Django das Ergebnis mit der Originaldatei ab und legt eine Beispielfreigabe an. Prüfende können die Beispiel-CSV erstellen und herunterladen. Die Online-Demo akzeptiert die bereitgestellte fiktive XML-Datei. Nach dem Upload startet die Klassifizierung und die Rechnung lässt sich in einer Lesansicht öffnen. Die Steuerprüfung kann fiktive Rechnungen freigeben oder zurückstellen.
+
+### Rollen der Online-Demo
+
+| Konto | Aufgabe | Render-Variable für das Passwort |
+|---|---|---|
+| `bewerbung` | Erfassen und klassifizieren | `DEMO_PASSWORD` |
+| `demo-pruefung` | Steuerlich prüfen, freigeben oder zurückstellen | `DEMO_REVIEW_PASSWORD` |
+| `demo-admin` | Prüfende zuweisen | `DEMO_ADMIN_PASSWORD` |
