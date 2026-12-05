@@ -56,21 +56,7 @@ To repeat the KoSIT checks locally, use Java 11 or later and the [official KoSIT
 python scripts/check_xrechnung.py --jar /path/to/validator.jar --config /path/to/config --output reports
 ```
 
-## Deploy to Render
-
-Create a separate PostgreSQL database on Neon and enter its SSL connection URL as `DATABASE_URL` when creating the Render Blueprint from [`render.yaml`](render.yaml). Render generates `DEMO_PASSWORD` for the `bewerbung` account. Share the deployed URL and credentials separately with invited reviewers. The saved classification example works without an API key. Live classification requires a server-side `GEMINI_API_KEY`.
-
-In the GitHub repository's Actions settings, add the Render API credential as the `RENDER_API_KEY` secret and the web service ID as the `RENDER_SERVICE_ID` variable. The CI/CD workflow deploys the tested commit on `main` after both checks pass. It verifies Render's live deployment status and the database-backed `/healthz` endpoint before reporting success.
-
-## Optional invoice validation and batch export
-
-The JVM service uses Java to run KoSIT and Kotlin/Spring Boot to expose an authenticated XML validation endpoint. Build it with Java 21 and `mvn -f services/validator/pom.xml package`. Set `KOSIT_JAR`, `KOSIT_CONFIG` (the directory with scenarios.xml), and a shared `VALIDATOR_TOKEN`. Run the resulting JAR and configure Django with the same token and `VALIDATOR_URL`. Keep the validator private. Django stores the validation result separately from its tax checks and AI suggestion. This integration validates incoming XRechnung XML.
-
-Build the exporter with `go build` inside `services/exporter`. Set `GO_EXPORT_BINARY` to its absolute path and run `python manage.py run_export_worker` against the same Django database. Enable `BATCH_EXPORT_ENABLED=1` in the web service. Reviewers can queue a monthly export by approval date and download their completed CSV. The worker retries failed exports up to three attempts. Run Django migrations before starting the new version.
-
-The Render image includes the Go worker and runs the Java/Kotlin validator on demand. The image build validates the fictional invoice with Java/Kotlin and KoSIT. At startup, Django verifies that the result matches the original invoice and prepares the sample approval. The reviewer can generate and download the sample CSV. The hosted demo accepts the supplied fictional XML invoice. Uploading it starts categorization and users can open a readable invoice preview. The reviewer can record decisions for fictional invoices.
-
-### Hosted demo accounts
+## Hosted demo accounts
 
 | Username | Responsibility | Render password variable |
 |---|---|---|
