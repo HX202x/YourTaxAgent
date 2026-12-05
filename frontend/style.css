@@ -11,6 +11,12 @@ h2 { font-size: 1.15rem; }
 h3 { font-size: 1rem; margin-top: 20px; }
 .panel { background: white; border: 1px solid #d6e1d9; border-radius: 12px; padding: 22px; min-width: 0; }
 .login { max-width: 420px; margin: 8vh auto; }
+.password-field { margin-bottom: 14px; }
+.password-field label { margin-bottom: 4px; }
+.password-input { position: relative; }
+.password-input input { width: 100%; padding-inline-end: 44px; }
+.password-input input::-ms-reveal { display: none; }
+.password-input .password-toggle { position: absolute; inset-block: 2px; inset-inline-end: 2px; display: grid; place-items: center; width: 40px; padding: 0; border: 0; background: transparent; }
 .title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 aside > button { display: grid; width: 100%; text-align: left; gap: 4px; margin-bottom: 8px; overflow-wrap: anywhere; }
 aside button.selected { background: #d7eee3; border-color: #318270; }

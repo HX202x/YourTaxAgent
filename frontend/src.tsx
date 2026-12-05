@@ -35,6 +35,7 @@ async function api<T>(url: string, value?: object): Promise<T> {
 
 function App() {
   const [session, setSession] = React.useState<Session | null>(null);
+  const [passwordVisible, setPasswordVisible] = React.useState(false);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [detail, setDetail] = React.useState<Detail | null>(null);
   const [error, setError] = React.useState("");
@@ -146,12 +147,32 @@ function App() {
       {session && !session.user && <form className="login panel" onSubmit={event => {
         event.preventDefault();
         const values = Object.fromEntries(new FormData(event.currentTarget));
-        void run(async () => { setSession(await api<Session>("/api/login", values)); await load(); });
+        void run(async () => {
+          setSession(await api<Session>("/api/login", values));
+          setPasswordVisible(false);
+          await load();
+        });
       }}>
         <h1>Rechnungsprüfung</h1>
         <p>Mit Ihrem Einladungszugang anmelden.</p>
         <label>Benutzername<input name="username" required autoComplete="username" /></label>
-        <label>Passwort<input name="password" type="password" required autoComplete="current-password" /></label>
+        <div className="password-field">
+          <label htmlFor="login-password">Passwort</label>
+          <div className="password-input">
+            <input id="login-password" name="password" type={passwordVisible ? "text" : "password"}
+              required autoComplete="current-password" />
+            <button type="button" className="password-toggle" aria-controls="login-password"
+              aria-label={passwordVisible ? "Passwort ausblenden" : "Passwort anzeigen"}
+              onClick={() => setPasswordVisible(visible => !visible)}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"
+                fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z" />
+                <circle cx="12" cy="12" r="2.5" />
+                {passwordVisible && <path d="M4 4l16 16" />}
+              </svg>
+            </button>
+          </div>
+        </div>
         <button className="primary" disabled={busy}>Anmelden</button>
       </form>}
       {session?.user && <>
