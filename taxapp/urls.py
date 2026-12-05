@@ -138,7 +138,9 @@ def listing(request):
 @access()
 def detail(request, pk):
     invoice = get_object_or_404(Invoice.objects.select_related("uploaded_by", "assigned_reviewer").defer("original"), pk=pk)
-    analyses = list(invoice.analyses.order_by("id").values("id", "category", "reason", "evidence", "model", "created_at"))
+    analyses = list(invoice.analyses.order_by("id").values(
+        "id", "category", "reason", "evidence", "model", "created_at", "policy_reference",
+    ))
     reviews = list(invoice.reviews.order_by("id").values("category", "decision", "note", "reviewer__username", "created_at"))
     review = reviews[-1] if reviews else {}
     task = task_state(review.get("decision"), review.get("created_at"), analyses[-1]["created_at"] if analyses else None)
