@@ -5,17 +5,18 @@ import "./style.css";
 type Session = { user: string | null; roles: string[]; categories: string[]; demo: boolean; batch_export: boolean; live_analysis: boolean };
 type AnalysisAction = { mode: "live" | "example"; analysis_id: number };
 type PolicyReference = { id?: string; title?: string; text?: string; version?: string };
-type BatchResult = { id: number; number: string; item: string; expected: string; category: string; model: string; policy_reference?: PolicyReference };
+type AnalysisResult = { category: string; reason: string; evidence: string; model: string; policy_reference?: PolicyReference };
+type BatchResult = AnalysisResult & { number: string; item: string; expected: string };
 type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
 type Queue = "Erfassung" | "Prüfung" | "Fertig";
-type Invoice = { id: number; supplier: string; number: string; decision: string; task: Queue; assigned_reviewer: string | null };
+type Invoice = { id: number; demo_pack?: boolean; supplier: string; number: string; decision: string; task: Queue; assigned_reviewer: string | null };
 type Detail = {
   id: number; format: string; filename: string; simulated: boolean; checksum: string;
   task: Queue; uploaded_by: string; assigned_reviewer: string | null;
   data: { number: string; date: string; supplier: string; service_date: string; amount: string; currency: string; items: string[] };
   findings: { field: string; message: string; basis: string }[];
   validation: { status?: "pending" | "accepted" | "rejected" | "unavailable"; findings?: { code: string; message: string; location: string }[] };
-  analyses: { id: number; category: string; reason: string; evidence: string; model: string; policy_reference?: PolicyReference }[];
+  analyses: (AnalysisResult & { id: number })[];
   reviews: { category: string; decision: string; note: string; reviewer__username: string; created_at: string }[];
 };
 
@@ -47,6 +48,7 @@ function App() {
   const [queue, setQueue] = React.useState<Queue | "Alle">("Alle");
   const [reviewers, setReviewers] = React.useState<{ id: number; username: string }[]>([]);
   const preview = React.useRef<HTMLDialogElement>(null);
+  const analysisOutput = React.useRef<HTMLTextAreaElement>(null);
 
   async function run(task: () => Promise<void>) {
     setError("");
@@ -56,8 +58,9 @@ function App() {
   }
   async function load(id?: number) {
     const result = await api<{ invoices: Invoice[] }>("/api/invoices");
-    setInvoices(result.invoices);
-    const selected = id ?? result.invoices[0]?.id;
+    const listed = result.invoices.filter(invoice => !invoice.demo_pack);
+    setInvoices(listed);
+    const selected = id ?? listed[0]?.id;
     setDetail(selected ? await api<Detail>("/api/invoices/" + selected) : null);
   }
   async function analyzeInvoice(id: number) {
@@ -106,6 +109,10 @@ function App() {
     }, 3500);
     return () => { active = false; window.clearTimeout(timer); };
   }, [detail]);
+
+  React.useEffect(() => {
+    if (analysisNotice && "analysis_id" in analysisNotice) analysisOutput.current?.focus();
+  }, [analysisNotice]);
 
   const analysis = detail?.analyses.find(item => analysisNotice && "analysis_id" in analysisNotice && analysisNotice.analysis_id === item.id)
     ?? detail?.analyses.at(-1);
@@ -159,20 +166,6 @@ function App() {
         </section>
         {canUpload && <section className="panel invoice-upload">
           <h2>Elektronische Rechnung hochladen</h2>
-          {session.demo && <p className="muted">
-            <a href="/api/demo/sample-invoice">Einzelne XML-Beispielrechnung</a> · <a href="/api/demo/sample-pack">20 XRechnungen herunterladen (ZIP)</a>. Die Online-Demo akzeptiert diese Beispieldateien.
-          </p>}
-          {session.demo && <button disabled={busy || !session.live_analysis} onClick={() => run(async () => {
-            setAnalysisNotice(null);
-            setBatchPending(true);
-            try {
-              const { results } = await api<{ results: BatchResult[] }>("/api/demo/analyze-pack", {});
-              setBatchResults(results);
-              await load(results[0]?.id);
-            } finally {
-              setBatchPending(false);
-            }
-          })}>{batchPending ? "20 Rechnungen werden analysiert …" : "20 Demo-Rechnungen mit KI klassifizieren"}</button>}
           <form onSubmit={event => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -194,19 +187,30 @@ function App() {
             <button className="primary" disabled={busy}>{uploadPending ? "Rechnung wird verarbeitet …" : "Hochladen und klassifizieren"}</button>
           </form>
         </section>}
-        {batchResults.length > 0 && <section className="panel invoice-upload">
-          <h2>KI-Klassifizierung der Demo-Rechnungen</h2>
-          <p role="status">{batchResults.filter(row => row.category === row.expected).length} von {batchResults.length} Vorschlägen stimmen mit den erwarteten Kategorien überein. Modell: {batchResults[0].model}.</p>
-          <div className="batch-table"><table>
-            <thead><tr><th>Rechnung</th><th>Position</th><th>KI-Kategorie</th><th>Erwartet</th><th>Richtlinie</th></tr></thead>
-            <tbody>{batchResults.map(row => <tr key={row.number}>
-              <td><button disabled={busy} onClick={() => run(async () => {
-                setAnalysisNotice(null);
-                setDetail(await api<Detail>(`/api/invoices/${row.id}`));
-              })}>{row.number}</button></td>
-              <td>{row.item}</td><td>{row.category}</td><td>{row.expected}</td><td>{row.policy_reference?.id || "—"}</td>
-            </tr>)}</tbody>
-          </table></div>
+        {session.demo && canUpload && <section className="panel invoice-upload" aria-labelledby="batch-title">
+          <h2 id="batch-title">Gemini-Analyse der Demo-Rechnungen</h2>
+          <button disabled={busy || !session.live_analysis} onClick={() => run(async () => {
+            setBatchPending(true);
+            setBatchResults([]);
+            try {
+              const { results } = await api<{ results: BatchResult[] }>("/api/demo/analyze-pack", {});
+              setBatchResults(results);
+            } finally {
+              setBatchPending(false);
+            }
+          })}>{batchPending ? "20 Rechnungen werden analysiert …" : "20 Demo-Rechnungen mit Gemini analysieren"}</button>
+          {!session.live_analysis && <p>Gemini-Live-Analyse ist derzeit nicht verfügbar.</p>}
+          {batchPending && <p role="status">Die Ergebnisse erscheinen hier.</p>}
+          {batchResults.length > 0 && <>
+            <p role="status">{batchResults.filter(row => row.category === row.expected).length} von {batchResults.length} Vorschlägen stimmen mit den erwarteten Kategorien überein. Modell: {batchResults[0].model}.</p>
+            <div className="batch-table"><table aria-labelledby="batch-title">
+              <thead><tr><th>Rechnung</th><th>Position</th><th>Gemini-Kategorie</th><th>Erwartet</th><th>Begründung und Beleg</th><th>Richtlinie</th></tr></thead>
+              <tbody>{batchResults.map(row => <tr key={row.number}>
+                <th scope="row">{row.number}</th><td>{row.item}</td><td><strong>{row.category}</strong></td><td>{row.expected}</td>
+                <td>{row.reason}<blockquote>{row.evidence}</blockquote></td><td>{row.policy_reference?.id || "–"}</td>
+              </tr>)}</tbody>
+            </table></div>
+          </>}
         </section>}
         {canReview && session.batch_export && !session.demo && <form className="upload panel" onSubmit={event => {
           event.preventDefault();
@@ -260,6 +264,20 @@ function App() {
             </section>
             <section className="panel">
               <h2>Kategorie &amp; Prüfung</h2>
+              {analysis && <textarea className="analysis-output" ref={analysisOutput} aria-label="Analyseergebnis"
+                readOnly rows={8} value={[
+                  analysis.model,
+                  analysis.category,
+                  analysis.reason,
+                  analysis.evidence,
+                  analysis.policy_reference?.title,
+                  analysis.policy_reference?.text,
+                ].filter(Boolean).join("\n\n")} />}
+              {canUpload && (session.live_analysis || session.demo) && <button disabled={busy} onClick={() => run(() => analyzeInvoice(detail.id))}>
+                {analysisPending ? "Analyse wird geladen …" : session.live_analysis ? "Mit Gemini analysieren" : "Beispielanalyse anzeigen"}
+              </button>}
+              {analysisNotice && "error" in analysisNotice &&
+                <p className="warning" role="alert">{analysisNotice.error}</p>}
               <h3>Zuständigkeit</h3>
               <p>{taskLabels[detail.task]} · Erfasst von {detail.uploaded_by}</p>
               {detail.task !== "Fertig" && <p>Prüfung: {detail.assigned_reviewer || "Noch niemandem zugewiesen"}</p>}
@@ -277,23 +295,6 @@ function App() {
                 </select></label>
                 <button disabled={busy}>Zuweisung speichern</button>
               </form>}
-              {analysis ? <div className="result"><p className="muted">{analysis.model}</p>
-                <strong>{analysis.category}</strong><p>{analysis.reason}</p><blockquote>{analysis.evidence}</blockquote>
-                {analysis.policy_reference?.id && <details>
-                  <summary>Interne Beispielrichtlinie · {analysis.policy_reference.id}</summary>
-                  <p><strong>{analysis.policy_reference.title}</strong> · {analysis.policy_reference.version}</p>
-                  <p>{analysis.policy_reference.text}</p>
-                </details>}
-              </div> : <p>Keine Klassifizierung vorhanden.</p>}
-              {canUpload && (session.live_analysis || session.demo) && <button disabled={busy} onClick={() => run(() => analyzeInvoice(detail.id))}>
-                {analysisPending ? "Analyse wird geladen …" : session.live_analysis ? "KI-Analyse starten" : "Beispielanalyse anzeigen"}
-              </button>}
-              {canUpload && !session.live_analysis && !session.demo && <p>Live-Klassifizierung ist nicht eingerichtet.</p>}
-              {analysisNotice && ("error" in analysisNotice ?
-                <p className="warning" role="alert">{analysisNotice.error}</p> :
-                <p role="status">{analysisNotice.mode === "example" ?
-                  "Gespeichertes Beispielergebnis angezeigt. Es wurde keine Live-KI aufgerufen." :
-                  "Live-Analyse abgeschlossen."}</p>)}
               {detail.validation.status && <>
                 <h3>XRechnung-Validierung</h3>
                 <p>{{ pending: "KoSIT-Prüfung läuft", accepted: "Von KoSIT angenommen", rejected: "Von KoSIT abgelehnt", unavailable: "KoSIT-Prüfung nicht verfügbar" }[detail.validation.status]}</p>

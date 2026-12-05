@@ -117,6 +117,7 @@ def summary(invoice):
     return {"id": invoice.id, "format": invoice.format, "number": invoice.data["number"],
             "supplier": invoice.data["supplier"], "amount": invoice.data["amount"],
             "currency": invoice.data["currency"], "decision": invoice.last_decision or "offen",
+            "demo_pack": invoice.simulated and invoice.checksum in demo_upload.BY_CHECKSUM,
             "task": task_state(invoice.last_decision, invoice.last_reviewed, invoice.last_analyzed),
             "assigned_reviewer": invoice.assigned_reviewer.get_username() if invoice.assigned_reviewer else None}
 
@@ -171,7 +172,7 @@ def upload(request):
     if demo:
         sample = demo_upload.BY_CHECKSUM.get(checksum)
         if not sample:
-            return error("Bitte laden Sie eine fiktive XML-Beispielrechnung aus dem Download unverändert hoch.", 400)
+            return error("Der Demo-Upload akzeptiert nur unveränderte Demo-XML-Dateien. Die integrierte Gemini-Demo benötigt keinen Upload.", 400)
         try:
             with transaction.atomic():
                 invoice, created = store_demo_invoice(sample, request.user)
