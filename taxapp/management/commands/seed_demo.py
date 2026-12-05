@@ -16,24 +16,33 @@ SAMPLE = SAMPLE_PATH.read_bytes()
 VALIDATION_ARTIFACT = Path("/opt/validator/demo-validation.json")
 
 
+def demo_account(username, role, password):
+    if len(password) < 16:
+        raise CommandError(f"Das Passwort für {username} muss mindestens 16 Zeichen enthalten.")
+    group = Group.objects.get(name=role)
+    user, created = User.objects.get_or_create(username=username)
+    if not created and (user.is_staff or user.is_superuser or not user.groups.filter(pk=group.pk).exists()):
+        raise CommandError(f"Der Benutzername {username} ist bereits vergeben.")
+    if created or not user.check_password(password):
+        user.set_password(password)
+        user.save(update_fields=["password"])
+    user.groups.set([group])
+    return user
+
+
 class Command(BaseCommand):
-    help = "Erstellt einen Einladungszugang und eine fiktive XRechnung im UBL-Format."
+    help = "Erstellt getrennte Einladungszugänge und eine fiktive XRechnung."
 
     @transaction.atomic
     def handle(self, *args, **options):
-        password = os.getenv("DEMO_PASSWORD", "")
-        if len(password) < 16:
-            raise CommandError("DEMO_PASSWORD muss mindestens 16 Zeichen enthalten.")
-        name = os.getenv("DEMO_USERNAME", "bewerbung")
         for role in ROLES:
             Group.objects.get_or_create(name=role)
-        user, created = User.objects.get_or_create(username=name)
-        if not created and (user.is_staff or user.is_superuser or not user.groups.filter(name="Erfassung").exists()):
-            raise CommandError("Der Benutzername ist bereits vergeben.")
-        if created or not user.check_password(password):
-            user.set_password(password)
-            user.save(update_fields=["password"])
-        user.groups.add(*Group.objects.filter(name__in=["Erfassung", "Prüfung"]))
+        user = demo_account(os.getenv("DEMO_USERNAME", "bewerbung"), "Erfassung", os.getenv("DEMO_PASSWORD", ""))
+        reviewer = None
+        if password := os.getenv("DEMO_REVIEW_PASSWORD"):
+            reviewer = demo_account("demo-pruefung", "Prüfung", password)
+        if password := os.getenv("DEMO_ADMIN_PASSWORD"):
+            demo_account("demo-admin", "Administration", password)
         kind, data, findings = parse(SAMPLE, SAMPLE_PATH.name)
         checksum = hashlib.sha256(SAMPLE).hexdigest()
         invoice, created = Invoice.objects.get_or_create(checksum=checksum,
@@ -54,7 +63,7 @@ class Command(BaseCommand):
             elif invoice.validation.get("status") != "accepted":
                 invoice.validation = {"status": "pending", "findings": []}
                 invoice.save(update_fields=["validation"])
-        if invoice.simulated and os.getenv("BATCH_EXPORT_ENABLED") == "1" and not invoice.reviews.exists():
-            Review.objects.create(invoice=invoice, analysis=invoice.analyses.last(), reviewer=user,
+        if invoice.simulated and reviewer and not invoice.reviews.exists():
+            Review.objects.create(invoice=invoice, analysis=invoice.analyses.last(), reviewer=reviewer,
                                   category="Software-Abonnements", decision="freigegeben",
                                   note="Vorbereitete Freigabe für die fiktive Demo-Rechnung.")

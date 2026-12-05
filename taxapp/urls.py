@@ -105,28 +105,48 @@ def sign_out(request):
     return JsonResponse({"ok": True})
 
 
-def summary(invoice, review):
+def task_state(decision, reviewed_at, latest_analysis):
+    if decision == "freigegeben":
+        return "Fertig"
+    if not latest_analysis or (decision == "zurückgestellt" and latest_analysis <= reviewed_at):
+        return "Erfassung"
+    return "Prüfung"
+
+
+def summary(invoice):
     return {"id": invoice.id, "format": invoice.format, "number": invoice.data["number"],
             "supplier": invoice.data["supplier"], "amount": invoice.data["amount"],
-            "currency": invoice.data["currency"], "decision": review.decision if review else "offen"}
+            "currency": invoice.data["currency"], "decision": invoice.last_decision or "offen",
+            "task": task_state(invoice.last_decision, invoice.last_reviewed, invoice.last_analyzed),
+            "assigned_reviewer": invoice.assigned_reviewer.get_username() if invoice.assigned_reviewer else None}
 
 
 @require_GET
 @access()
 def listing(request):
-    invoices = Invoice.objects.defer("original").order_by("-id")[:100]
-    return JsonResponse({"invoices": [summary(invoice, invoice.reviews.last()) for invoice in invoices]})
+    review = Review.objects.filter(invoice=OuterRef("pk")).order_by("-id")
+    analysis = Analysis.objects.filter(invoice=OuterRef("pk")).order_by("-id")
+    invoices = Invoice.objects.select_related("assigned_reviewer").defer("original").annotate(
+        last_decision=Subquery(review.values("decision")[:1]),
+        last_reviewed=Subquery(review.values("created_at")[:1]),
+        last_analyzed=Subquery(analysis.values("created_at")[:1]),
+    ).order_by("-id")[:100]
+    return JsonResponse({"invoices": [summary(invoice) for invoice in invoices]})
 
 
 @require_GET
 @access()
 def detail(request, pk):
-    invoice = get_object_or_404(Invoice.objects.defer("original"), pk=pk)
-    analyses = list(invoice.analyses.values("id", "category", "reason", "evidence", "model", "created_at"))
-    reviews = list(invoice.reviews.values("category", "decision", "note", "reviewer__username", "created_at"))
+    invoice = get_object_or_404(Invoice.objects.select_related("uploaded_by", "assigned_reviewer").defer("original"), pk=pk)
+    analyses = list(invoice.analyses.order_by("id").values("id", "category", "reason", "evidence", "model", "created_at"))
+    reviews = list(invoice.reviews.order_by("id").values("category", "decision", "note", "reviewer__username", "created_at"))
+    review = reviews[-1] if reviews else {}
+    task = task_state(review.get("decision"), review.get("created_at"), analyses[-1]["created_at"] if analyses else None)
     return JsonResponse({"id": pk, "data": invoice.data, "format": invoice.format, "filename": invoice.filename,
                          "checksum": invoice.checksum, "findings": invoice.findings, "simulated": invoice.simulated,
-                         "analyses": analyses, "reviews": reviews, "validation": invoice.validation})
+                         "analyses": analyses, "reviews": reviews, "validation": invoice.validation, "task": task,
+                         "uploaded_by": invoice.uploaded_by.get_username(),
+                         "assigned_reviewer": invoice.assigned_reviewer.get_username() if invoice.assigned_reviewer else None})
 
 
 @require_GET
@@ -267,8 +287,6 @@ def analyze(request, pk):
 @require_POST
 @access("Prüfung")
 def review(request, pk):
-    if os.getenv("DEMO_MODE") == "1":
-        return error("Die Online-Demo ist schreibgeschützt.", 403)
     data = body(request)
     decision, category, note = data.get("decision"), data.get("category"), data.get("note", "")
     if (category not in CATEGORIES or decision not in ("freigegeben", "zurückgestellt")
@@ -276,10 +294,46 @@ def review(request, pk):
         return error("Bitte Kategorie und Entscheidung prüfen.")
     with transaction.atomic():
         invoice = get_object_or_404(Invoice.objects.select_for_update().defer("original"), pk=pk)
+        if os.getenv("DEMO_MODE") == "1" and not invoice.simulated:
+            return error("In der Online-Demo sind nur fiktive Rechnungen freigegeben.", 403)
+        if invoice.assigned_reviewer_id not in (None, request.user.pk):
+            return error("Diese Rechnung ist einer anderen prüfenden Person zugewiesen.", 403)
         if (invoice.findings or invoice.validation.get("status") == "rejected") and decision == "freigegeben" and not note.strip():
             return error("Bitte begründen Sie die Freigabe trotz Prüfhinweis.")
         Review.objects.create(invoice=invoice, analysis=invoice.analyses.last(), reviewer=request.user,
                               category=category, decision=decision, note=note)
+    return JsonResponse({"ok": True})
+
+
+def available_reviewers():
+    users = get_user_model().objects.filter(is_active=True, groups__name="Prüfung").order_by("username")
+    if os.getenv("DEMO_MODE") == "1":
+        users = users.filter(username="demo-pruefung")
+    return users
+
+
+@require_GET
+@access("Administration")
+def reviewer_list(request):
+    return JsonResponse({"reviewers": list(available_reviewers().values("id", "username"))})
+
+
+@require_POST
+@access("Administration")
+def assign_reviewer(request, pk):
+    data = body(request)
+    if "reviewer_id" not in data:
+        return error("Bitte eine prüfende Person auswählen.")
+    reviewer_id = data["reviewer_id"]
+    if reviewer_id is not None and (type(reviewer_id) is not int or reviewer_id < 1):
+        return error("Bitte eine prüfende Person auswählen.")
+    reviewer = get_object_or_404(available_reviewers(), pk=reviewer_id) if reviewer_id else None
+    with transaction.atomic():
+        invoice = get_object_or_404(Invoice.objects.select_for_update().defer("original"), pk=pk)
+        if os.getenv("DEMO_MODE") == "1" and not invoice.simulated:
+            return error("In der Online-Demo sind nur fiktive Rechnungen freigegeben.", 403)
+        invoice.assigned_reviewer = reviewer
+        invoice.save(update_fields=["assigned_reviewer"])
     return JsonResponse({"ok": True})
 
 
@@ -380,4 +434,5 @@ urlpatterns = [
     path("api/exports/<int:pk>/download", export_download),
     path("api/invoices/<int:pk>", detail), path("api/invoices/<int:pk>/original", original),
     path("api/invoices/<int:pk>/analyze", analyze), path("api/invoices/<int:pk>/review", review),
+    path("api/reviewers", reviewer_list), path("api/invoices/<int:pk>/assignment", assign_reviewer),
 ]

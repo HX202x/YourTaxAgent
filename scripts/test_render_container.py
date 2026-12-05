@@ -36,11 +36,20 @@ def upload(raw):
     return send("/api/upload", body, "multipart/form-data; boundary=InvoiceDemoBoundary")
 
 
+def forbidden(action):
+    try:
+        action()
+    except HTTPError as error:
+        assert error.code == 403
+    else:
+        raise AssertionError("This role should not have access.")
+
+
 def main():
     assert get("/healthz?demo=ready") == b"ok"
     get("/api/session")
     session = post("/api/login", {"username": "bewerbung", "password": "container-smoke-only-password"})
-    assert session["demo"] and session["batch_export"]
+    assert session["demo"] and session["batch_export"] and session["roles"] == ["Erfassung"]
     invoice = json.loads(get("/api/invoices"))["invoices"][0]
     detail = json.loads(get(f"/api/invoices/{invoice['id']}"))
     assert detail["simulated"] and detail["validation"]["status"] == "accepted"
@@ -64,13 +73,34 @@ def main():
     assert uploaded_detail["validation"]["status"] == "accepted"
     assert result["mode"] == "example" and uploaded_detail["analyses"][0]["category"] == "Büromaterial"
     assert get(f"/api/invoices/{uploaded['id']}/original") == sample
+    url = f"/api/invoices/{uploaded['id']}"
+    decision = {"decision": "freigegeben", "category": "Büromaterial", "note": "Geprüft im Container-Test."}
+    forbidden(lambda: post(url + "/review", decision))
+    forbidden(lambda: get("/api/reviewers"))
+
+    post("/api/logout", {})
+    admin = post("/api/login", {"username": "demo-admin", "password": "container-smoke-admin-password"})
+    assert admin["roles"] == ["Administration"]
+    reviewers = json.loads(get("/api/reviewers"))["reviewers"]
+    assert len(reviewers) == 1 and reviewers[0]["username"] == "demo-pruefung"
+    post(url + "/assignment", {"reviewer_id": reviewers[0]["id"]})
+    assert json.loads(get(url))["assigned_reviewer"] == "demo-pruefung"
+    forbidden(lambda: post(url + "/review", decision))
+
+    post("/api/logout", {})
+    reviewer = post("/api/login", {"username": "demo-pruefung", "password": "container-smoke-review-password"})
+    assert reviewer["roles"] == ["Prüfung"]
+    forbidden(lambda: upload(sample))
+    forbidden(lambda: post(url + "/assignment", {"reviewer_id": None}))
+    post(url + "/review", decision)
+    assert json.loads(get(url))["task"] == "Fertig"
     job = post("/api/exports", {})
     for _ in range(20):
         state = json.loads(get(f"/api/exports/{job['id']}"))["status"]
         if state == "ready":
             csv = get(f"/api/exports/{job['id']}/download").decode("utf-8-sig")
-            assert "DEMO-2026-002" in csv and "Software-Abonnements" in csv
-            print("Hosted demo: upload, KoSIT, categorization and Go CSV verified.")
+            assert "DEMO-2026-002" in csv and "DEMO-2026-003" in csv and "Software-Abonnements" in csv
+            print("Hosted demo: three logins, role restrictions, assignment, approval and export verified.")
             return
         if state == "failed":
             break

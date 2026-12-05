@@ -25,7 +25,7 @@ The [sample invoice](taxapp/fixtures/xrechnung-demo-2026-002.xml) uses UBL 2.1 w
 | Prüfung | View and download invoices, record review decisions, and export CSV |
 | Administration | View invoices and their review history |
 
-Users may belong to more than one group. The hosted demo uses a combined role and disables uploads and saved review decisions.
+Users may belong to more than one group. The hosted demo has three separate accounts and permits uploads and reviews of its fictional invoices.
 
 ## Run locally
 
@@ -68,4 +68,12 @@ The JVM service uses Java to run KoSIT and Kotlin/Spring Boot to expose an authe
 
 Build the exporter with `go build` inside `services/exporter`. Set `GO_EXPORT_BINARY` to its absolute path and run `python manage.py run_export_worker` against the same Django database. Enable `BATCH_EXPORT_ENABLED=1` in the web service. Reviewers can queue a monthly export by approval date and download their completed CSV. The worker retries failed exports up to three attempts. Run Django migrations before starting the new version.
 
-The Render image includes the Go worker and runs the Java/Kotlin validator on demand. The image build validates the fictional invoice with Java/Kotlin and KoSIT. At startup, Django verifies that the result matches the original invoice and prepares the sample approval. The reviewer can generate and download the sample CSV. The hosted demo accepts the supplied fictional XML invoice. Uploading it starts categorization and users can open a readable invoice preview. Manual review remains disabled in the hosted demo.
+The Render image includes the Go worker and runs the Java/Kotlin validator on demand. The image build validates the fictional invoice with Java/Kotlin and KoSIT. At startup, Django verifies that the result matches the original invoice and prepares the sample approval. The reviewer can generate and download the sample CSV. The hosted demo accepts the supplied fictional XML invoice. Uploading it starts categorization and users can open a readable invoice preview. The reviewer can record decisions for fictional invoices.
+
+### Hosted demo accounts
+
+| Username | Responsibility | Render password variable |
+|---|---|---|
+| `bewerbung` | Upload and classify | `DEMO_PASSWORD` |
+| `demo-pruefung` | Review, approve, or return | `DEMO_REVIEW_PASSWORD` |
+| `demo-admin` | Assign reviewers | `DEMO_ADMIN_PASSWORD` |

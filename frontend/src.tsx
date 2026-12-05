@@ -6,9 +6,11 @@ type Session = { user: string | null; roles: string[]; categories: string[]; dem
 type AnalysisAction = { mode: "live" | "example"; analysis_id: number };
 type BatchResult = { id: number; number: string; item: string; expected: string; category: string; model: string };
 type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
-type Invoice = { id: number; supplier: string; number: string; decision: string };
+type Queue = "Erfassung" | "Prüfung" | "Fertig";
+type Invoice = { id: number; supplier: string; number: string; decision: string; task: Queue; assigned_reviewer: string | null };
 type Detail = {
   id: number; format: string; filename: string; simulated: boolean; checksum: string;
+  task: Queue; uploaded_by: string; assigned_reviewer: string | null;
   data: { number: string; date: string; supplier: string; service_date: string; amount: string; currency: string; items: string[] };
   findings: { field: string; message: string; basis: string }[];
   validation: { status?: "pending" | "accepted" | "rejected" | "unavailable"; findings?: { code: string; message: string; location: string }[] };
@@ -41,6 +43,8 @@ function App() {
   const [uploadPending, setUploadPending] = React.useState(false);
   const [batchPending, setBatchPending] = React.useState(false);
   const [batchResults, setBatchResults] = React.useState<BatchResult[]>([]);
+  const [queue, setQueue] = React.useState<Queue | "Alle">("Alle");
+  const [reviewers, setReviewers] = React.useState<{ id: number; username: string }[]>([]);
   const preview = React.useRef<HTMLDialogElement>(null);
 
   async function run(task: () => Promise<void>) {
@@ -106,11 +110,22 @@ function App() {
     ?? detail?.analyses.at(-1);
   const canUpload = session?.roles.includes("Erfassung");
   const canReview = session?.roles.includes("Prüfung");
+  const canAssign = session?.roles.includes("Administration");
+  const visibleInvoices = queue === "Alle" ? invoices : invoices.filter(invoice => invoice.task === queue);
+  const taskLabels = { Erfassung: "Bei der Erfassung", Prüfung: "In der Steuerprüfung", Fertig: "Freigegeben" };
+  React.useEffect(() => {
+    if (!canAssign) return;
+    let active = true;
+    void api<{ reviewers: { id: number; username: string }[] }>("/api/reviewers").then(result => {
+      if (active) setReviewers(result.reviewers);
+    }).catch(() => { if (active) setError("Prüfende konnten nicht geladen werden."); });
+    return () => { active = false; };
+  }, [canAssign]);
   return <>
     <header><span className="brand">YourTaxHelper</span>
       {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
         <button disabled={busy} onClick={() => run(async () => {
-          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setBatchResults([]);
+          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setBatchResults([]); setReviewers([]); setQueue("Alle");
         })}>Abmelden</button></div>}
     </header>
     <main>
@@ -128,7 +143,19 @@ function App() {
         <button className="primary" disabled={busy}>Anmelden</button>
       </form>}
       {session?.user && <>
-        <div className="title"><h1>Eingangsrechnungen</h1>{canReview && <a href="/api/export">CSV exportieren</a>}</div>
+        <div className="title"><h1>Eingangsrechnungen</h1>{canReview && <a href="/api/export">Freigegebene Rechnungen exportieren</a>}</div>
+        <section className="panel invoice-upload roles-panel">
+          <h2>Meine Aufgaben</h2>
+          {canUpload && <p><strong>Erfassung</strong> · E-Rechnungen hochladen und klassifizieren. Zurückgestellte Rechnungen erneut bearbeiten.</p>}
+          {canReview && <p><strong>Steuerprüfung</strong> · Rechnungsdaten, KoSIT-Ergebnis und Kostenkategorie prüfen. Rechnungen freigeben, zurückstellen oder freigegebene Rechnungen exportieren.</p>}
+          {canAssign && <p><strong>Administration</strong> · Offene Rechnungen im Blick behalten und prüfenden Mitarbeitenden zuweisen.</p>}
+          <div className="task-filters" aria-label="Rechnungen nach Zuständigkeit filtern">
+            {(["Alle", "Erfassung", "Prüfung", "Fertig"] as const).map(item =>
+              <button key={item} aria-pressed={queue === item} onClick={() => setQueue(item)}>
+                {item === "Alle" ? "Alle Rechnungen" : taskLabels[item]} ({item === "Alle" ? invoices.length : invoices.filter(invoice => invoice.task === item).length})
+              </button>)}
+          </div>
+        </section>
         {canUpload && <section className="panel invoice-upload">
           <h2>Elektronische Rechnung hochladen</h2>
           {session.demo && <p className="muted">
@@ -180,13 +207,13 @@ function App() {
             </tr>)}</tbody>
           </table></div>
         </section>}
-        {canReview && session.batch_export && <form className="upload panel" onSubmit={event => {
+        {canReview && session.batch_export && !session.demo && <form className="upload panel" onSubmit={event => {
           event.preventDefault();
           const month = new FormData(event.currentTarget).get("month");
           void run(async () => setExportJob(await api<ExportJob>("/api/exports", { month })));
         }}>
-          {!session.demo && <label>Freigabemonat<input type="month" name="month" required /></label>}
-          <button disabled={busy || exportJob?.status === "queued" || exportJob?.status === "running"}>{session.demo ? "Beispiel-CSV mit Go erstellen" : "Stapelexport starten"}</button>
+          <label>Freigabemonat<input type="month" name="month" required /></label>
+          <button disabled={busy || exportJob?.status === "queued" || exportJob?.status === "running"}>Monatsexport erstellen</button>
           {exportJob && <span role="status">{{
             queued: "Export wartet", running: "Export läuft", ready: "Export fertig", failed: "Export fehlgeschlagen",
           }[exportJob.status]}</span>}
@@ -194,14 +221,15 @@ function App() {
         </form>}
         <div className="workspace">
           <aside className="panel"><h2>Rechnungen</h2>
-            {invoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
+            {visibleInvoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
               disabled={busy} onClick={() => run(async () => {
                 setAnalysisNotice(null);
                 setDetail(await api<Detail>("/api/invoices/" + item.id));
               })}>
-              <strong>{item.number || "Ohne Rechnungsnummer"}</strong><span>{item.supplier || "Lieferant unbekannt"}</span><small>{item.decision}</small>
+              <strong>{item.number || "Ohne Rechnungsnummer"}</strong><span>{item.supplier || "Lieferant unbekannt"}</span>
+              <small>{taskLabels[item.task]}{item.task === "Prüfung" && item.assigned_reviewer && ` · ${item.assigned_reviewer}`}</small>
             </button>)}
-            {!invoices.length && <p>Keine Rechnungen vorhanden.</p>}
+            {!visibleInvoices.length && <p>Keine Rechnungen in dieser Ansicht.</p>}
           </aside>
           {detail && <div className="details">
             <section className="panel">
@@ -231,6 +259,23 @@ function App() {
             </section>
             <section className="panel">
               <h2>Kategorie &amp; Prüfung</h2>
+              <h3>Zuständigkeit</h3>
+              <p>{taskLabels[detail.task]} · Erfasst von {detail.uploaded_by}</p>
+              {detail.task !== "Fertig" && <p>Prüfung: {detail.assigned_reviewer || "Noch niemandem zugewiesen"}</p>}
+              {canAssign && detail.task !== "Fertig" && <form key={`${detail.id}:${detail.assigned_reviewer ?? ""}:${reviewers.length}`} onSubmit={event => {
+                event.preventDefault();
+                const reviewer = new FormData(event.currentTarget).get("reviewer");
+                void run(async () => {
+                  await api(`/api/invoices/${detail.id}/assignment`, { reviewer_id: reviewer ? Number(reviewer) : null });
+                  await load(detail.id);
+                });
+              }}>
+                <label>Prüfung zuweisen<select name="reviewer" defaultValue={reviewers.find(user => user.username === detail.assigned_reviewer)?.id ?? ""}>
+                  <option value="">Keine Zuweisung</option>
+                  {reviewers.map(user => <option key={user.id} value={user.id}>{user.username}</option>)}
+                </select></label>
+                <button disabled={busy}>Zuweisung speichern</button>
+              </form>}
               {analysis ? <div className="result"><p className="muted">{analysis.model}</p>
                 <strong>{analysis.category}</strong><p>{analysis.reason}</p><blockquote>{analysis.evidence}</blockquote>
               </div> : <p>Keine Klassifizierung vorhanden.</p>}
@@ -252,7 +297,7 @@ function App() {
               {detail.findings.length ? detail.findings.map(item => <div key={item.field} className="warning">
                 <strong>{item.message}</strong><div>{item.basis}</div>
               </div>) : <p>Keine Auffälligkeit bei den implementierten Feldprüfungen.</p>}
-              {canReview && !session.demo && <form key={`${detail.id}:${analysis?.id ?? 0}`} onSubmit={event => {
+              {canReview && (!detail.assigned_reviewer || detail.assigned_reviewer === session.user) && (!session.demo || detail.simulated) && <form key={`${detail.id}:${analysis?.id ?? 0}`} onSubmit={event => {
                 event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
                 void run(async () => { await api(`/api/invoices/${detail.id}/review`, data); await load(detail.id); });
               }}>
