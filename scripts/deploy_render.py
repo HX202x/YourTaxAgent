@@ -16,9 +16,15 @@ def deploy(service_id, key, commit, repository, repository_id):
         body = json.dumps(payload).encode() if payload is not None else None
         request = Request(url, data=body, headers={
             "Authorization": f"Bearer {key}", "Content-Type": "application/json",
+            "Accept": "application/json",
         })
         with urlopen(request, timeout=20) as response:
-            return json.load(response)
+            try:
+                return json.load(response)
+            except json.JSONDecodeError:
+                if payload is not None and response.status in {201, 202}:
+                    return {}
+                raise
 
     service = api(base)
     linked_repo = service.get("repo", "").rstrip("/").removesuffix(".git")
@@ -35,11 +41,27 @@ def deploy(service_id, key, commit, repository, repository_id):
     url = service["serviceDetails"]["url"]
     if urlsplit(url).scheme != "https":
         raise SystemExit("Render service URL must use HTTPS.")
+    pending = {"created", "queued", "build_in_progress", "update_in_progress", "pre_deploy_in_progress"}
     result = api(f"{base}/deploys", {"commitId": commit})
-    deploy_id = result["id"]
+    deploy_id = (result or {}).get("id")
+    if not deploy_id:
+        # A queued deploy can be acknowledged without a deployment object.
+        # Look up the accepted request without sending another POST.
+        print("Render accepted the request. Looking up the deployment by commit.", flush=True)
+        for _ in range(12):
+            for entry in api(f"{base}/deploys?limit=20"):
+                candidate = entry["deploy"]
+                if (candidate.get("commit", {}).get("id") == commit
+                        and (candidate["status"] in pending or candidate["status"] == "live")):
+                    deploy_id = candidate["id"]
+                    break
+            if deploy_id:
+                break
+            time.sleep(5)
+        else:
+            raise SystemExit(f"Render accepted deployment of {commit}, but it could not be found.")
     if not re.fullmatch(r"dep-[a-zA-Z0-9]+", deploy_id):
         raise SystemExit("Invalid deployment ID from Render.")
-    pending = {"created", "queued", "build_in_progress", "update_in_progress", "pre_deploy_in_progress"}
     deadline = time.monotonic() + 16 * 60
     while time.monotonic() < deadline:
         result = api(f"{base}/deploys/{deploy_id}")
