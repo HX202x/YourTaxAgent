@@ -135,7 +135,7 @@ function App() {
   }, [canAssign]);
   return <>
     <header><span className="brand">YourTaxHelper</span>
-      {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
+      {session?.user && <div className="identity">{session.user}{!session.demo && ` · ${session.roles.join(" / ")}`}
         <button disabled={busy} onClick={() => run(async () => {
           await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setHasUploadFile(false); setReviewers([]); setQueue(null);
         })}>Abmelden</button></div>}
@@ -156,12 +156,6 @@ function App() {
       </form>}
       {session?.user && <>
         <div className="title"><h1>Eingangsrechnungen</h1>{canReview && <a href="/api/export">Freigegebene Rechnungen exportieren</a>}</div>
-        <section className="panel invoice-upload roles-panel">
-          <h2>Meine Aufgaben</h2>
-          {canUpload && <p><strong>Erfassung</strong> · E-Rechnungen hochladen und klassifizieren. Zurückgestellte Rechnungen erneut bearbeiten.</p>}
-          {canReview && <p><strong>Steuerprüfung</strong> · KoSIT-Ergebnis und Kostenkategorie prüfen. Rechnungen freigeben, zurückstellen oder freigegebene Rechnungen exportieren.</p>}
-          {canAssign && <p><strong>Administration</strong> · Offene Rechnungen im Blick behalten und prüfenden Mitarbeitenden zuweisen.</p>}
-        </section>
         {canUpload && <section className="panel invoice-upload">
           <h2>E-Rechnung</h2>
           <form onSubmit={event => {
