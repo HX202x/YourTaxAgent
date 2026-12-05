@@ -7,7 +7,6 @@ type Session = { user: string | null; roles: string[]; categories: string[]; dem
 type AnalysisAction = { mode: "live" | "example"; analysis_id: number };
 type PolicyReference = { id?: string; title?: string; text?: string; version?: string };
 type AnalysisResult = { category: string; reason: string; evidence: string; model: string; policy_reference?: PolicyReference };
-type BatchResult = AnalysisResult & { number: string; item: string; expected: string };
 type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
 type Queue = "Erfassung" | "Prüfung" | "Fertig";
 type Invoice = { id: number; demo_pack?: boolean; supplier: string; number: string; decision: string; task: Queue; assigned_reviewer: string | null };
@@ -45,8 +44,6 @@ function App() {
   const [analysisNotice, setAnalysisNotice] = React.useState<(AnalysisAction | { error: string }) | null>(null);
   const [uploadPending, setUploadPending] = React.useState(false);
   const [hasUploadFile, setHasUploadFile] = React.useState(false);
-  const [batchPending, setBatchPending] = React.useState(false);
-  const [batchResults, setBatchResults] = React.useState<BatchResult[]>([]);
   const [queue, setQueue] = React.useState<Queue | "Alle">("Alle");
   const [reviewers, setReviewers] = React.useState<{ id: number; username: string }[]>([]);
   const preview = React.useRef<HTMLDialogElement>(null);
@@ -136,7 +133,7 @@ function App() {
     <header><span className="brand">YourTaxHelper</span>
       {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
         <button disabled={busy} onClick={() => run(async () => {
-          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setHasUploadFile(false); setBatchResults([]); setReviewers([]); setQueue("Alle");
+          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setHasUploadFile(false); setReviewers([]); setQueue("Alle");
         })}>Abmelden</button></div>}
     </header>
     <main>
@@ -168,7 +165,7 @@ function App() {
           </div>
         </section>
         {canUpload && <section className="panel invoice-upload">
-          <h2>Elektronische Rechnung hochladen</h2>
+          <h2>E-Rechnung</h2>
           <form onSubmit={event => {
             event.preventDefault();
             const form = event.currentTarget;
@@ -199,31 +196,6 @@ function App() {
                 session.live_analysis ? "Hochladen und mit Gemini analysieren" : canAnalyze ? "Hochladen und Beispielanalyse anzeigen" : "Rechnung hochladen"}
             </button>
           </form>
-        </section>}
-        {session.demo && canUpload && <section className="panel invoice-upload" aria-labelledby="batch-title">
-          <h2 id="batch-title">Gemini-Analyse der Demo-Rechnungen</h2>
-          <button disabled={busy || !session.live_analysis} onClick={() => run(async () => {
-            setBatchPending(true);
-            setBatchResults([]);
-            try {
-              const { results } = await api<{ results: BatchResult[] }>("/api/demo/analyze-pack", {});
-              setBatchResults(results);
-            } finally {
-              setBatchPending(false);
-            }
-          })}>{batchPending ? "20 Rechnungen werden analysiert …" : "20 Demo-Rechnungen mit Gemini analysieren"}</button>
-          {!session.live_analysis && <p>Gemini-Live-Analyse ist derzeit nicht verfügbar.</p>}
-          {batchPending && <p role="status">Die Ergebnisse erscheinen hier.</p>}
-          {batchResults.length > 0 && <>
-            <p role="status">{batchResults.filter(row => row.category === row.expected).length} von {batchResults.length} Vorschlägen stimmen mit den erwarteten Kategorien überein. Modell: {batchResults[0].model}.</p>
-            <div className="batch-table"><table aria-labelledby="batch-title">
-              <thead><tr><th>Rechnung</th><th>Position</th><th>Gemini-Kategorie</th><th>Erwartet</th><th>Begründung und Beleg</th><th>Richtlinie</th></tr></thead>
-              <tbody>{batchResults.map(row => <tr key={row.number}>
-                <th scope="row">{row.number}</th><td>{row.item}</td><td><strong>{row.category}</strong></td><td>{row.expected}</td>
-                <td>{row.reason}<blockquote>{row.evidence}</blockquote></td><td>{row.policy_reference?.id || "–"}</td>
-              </tr>)}</tbody>
-            </table></div>
-          </>}
         </section>}
         {canReview && session.batch_export && !session.demo && <form className="upload panel" onSubmit={event => {
           event.preventDefault();
@@ -292,9 +264,12 @@ function App() {
                 ].filter(Boolean).join("\n\n")} />}
               {analysisNotice && "error" in analysisNotice &&
                 <p className="warning" role="alert">{analysisNotice.error}</p>}
-              <h3>Zuständigkeit</h3>
-              <p>{taskLabels[detail.task]} · Erfasst von {detail.uploaded_by}</p>
-              {detail.task !== "Fertig" && <p>Prüfung: {detail.assigned_reviewer || "Noch niemandem zugewiesen"}</p>}
+              <h3>Bearbeitungsstatus</h3>
+              <dl>
+                <dt>Status</dt><dd>{taskLabels[detail.task]}</dd>
+                <dt>Erfasst von</dt><dd>{detail.uploaded_by}</dd>
+                {detail.task !== "Fertig" && <><dt>Prüfung zugewiesen an</dt><dd>{detail.assigned_reviewer || "Noch offen"}</dd></>}
+              </dl>
               {canAssign && detail.task !== "Fertig" && <form key={`${detail.id}:${detail.assigned_reviewer ?? ""}:${reviewers.length}`} onSubmit={event => {
                 event.preventDefault();
                 const reviewer = new FormData(event.currentTarget).get("reviewer");
@@ -309,26 +284,37 @@ function App() {
                 </select></label>
                 <button disabled={busy}>Zuweisung speichern</button>
               </form>}
-              {detail.validation.status && <>
-                <h3>XRechnung-Validierung</h3>
-                <p>{{ pending: "KoSIT-Prüfung läuft", accepted: "Von KoSIT angenommen", rejected: "Von KoSIT abgelehnt", unavailable: "KoSIT-Prüfung nicht verfügbar" }[detail.validation.status]}</p>
-                {detail.validation.findings?.map((finding, i) => <p key={i}>{finding.code} {finding.message}</p>)}
-              </>}
-              <h3>Formale Prüfindikatoren</h3>
-              {detail.findings.length ? detail.findings.map(item => <div key={item.field} className="warning">
+              <h3>Automatische Prüfungen</h3>
+              <dl>
+                {detail.validation.status && <>
+                  <dt>XRechnung-Standard (KoSIT)</dt>
+                  <dd>{{ pending: "Prüfung läuft", accepted: "Bestanden", rejected: "Nicht bestanden", unavailable: "Prüfung nicht verfügbar" }[detail.validation.status]}</dd>
+                </>}
+                <dt>Rechnungsfelder</dt>
+                <dd>{detail.findings.length ? "Auffälligkeiten gefunden" : "Keine Auffälligkeiten in den geprüften Feldern"}</dd>
+              </dl>
+              {detail.validation.findings?.map((finding, i) => <p key={i}>{finding.code} {finding.message}</p>)}
+              {detail.findings.map(item => <div key={item.field} className="warning">
                 <strong>{item.message}</strong><div>{item.basis}</div>
-              </div>) : <p>Keine Auffälligkeit bei den implementierten Feldprüfungen.</p>}
+              </div>)}
               {canReview && (!detail.assigned_reviewer || detail.assigned_reviewer === session.user) && (!session.demo || detail.simulated) && <form key={`${detail.id}:${analysis?.id ?? 0}`} onSubmit={event => {
                 event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
                 void run(async () => { await api(`/api/invoices/${detail.id}/review`, data); await load(detail.id); });
               }}>
+                <h3>Prüfentscheidung</h3>
                 <label>Kategorie<select name="category" defaultValue={analysis?.category}>{session.categories.map(name => <option key={name}>{name}</option>)}</select></label>
                 <label>Entscheidung<select name="decision"><option>zurückgestellt</option><option>freigegeben</option></select></label>
                 <label>Begründung<textarea name="note" maxLength={2000} /></label>
                 <button className="primary" disabled={busy}>Entscheidung speichern</button>
               </form>}
-              {detail.reviews.length > 0 && <><h3>Prüfverlauf</h3><ul>{detail.reviews.map((review, i) =>
-                <li key={i}>{review.decision} · {review.category} · {review.reviewer__username}{review.note && ` · ${review.note}`}</li>)}</ul></>}
+              {detail.reviews.length > 0 && <><h3>Bisherige Prüfentscheidungen</h3>
+                {detail.reviews.map((review, i) => <dl key={i}>
+                  <dt>Entscheidung</dt><dd>{review.decision === "freigegeben" ? "Freigegeben" : "Zurückgestellt"}</dd>
+                  <dt>Kategorie</dt><dd>{review.category}</dd>
+                  <dt>Geprüft von</dt><dd>{review.reviewer__username}</dd>
+                  {review.note && <><dt>Begründung</dt><dd>{review.note}</dd></>}
+                </dl>)}
+              </>}
             </section>
           </div>}
         </div>
