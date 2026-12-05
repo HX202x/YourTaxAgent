@@ -55,21 +55,7 @@ Gruppen können kombiniert werden. Benutzer werden intern über Django provision
 - Die implementierten Feldprüfungen zeigen ausgewählte Prüfindikatoren zu § 14 Abs. 4 UStG. Sie sind eine Vorprüfung. XML-Schemavalidierung, Sonderfälle, Unternehmens-SSO und ein vollständiger Nachweis zum Vorsteuerabzug sind offen.
 - Gemini erhält kurze Positionsbeschreibungen und schlägt eine interne Kostenkategorie vor. Entscheidungen werden zusammen mit dem jeweils letzten Vorschlag und dem Prüfer gespeichert.
 
-## Render
-
-Eine eigene PostgreSQL-Datenbank bei Neon anlegen und beim Erstellen des Render-Blueprints aus `render.yaml` die SSL-Verbindungs-URL als `DATABASE_URL` hinterlegen. Render erzeugt `DEMO_PASSWORD` für das Konto `bewerbung`. URL und Zugang separat an eingeladene Personen geben. Die Demo zeigt das gespeicherte Klassifizierungsbeispiel. Mit `GEMINI_API_KEY` kann sie die fiktive Rechnung live klassifizieren.
-
-In GitHub Actions den Render-API-Schlüssel als Secret `RENDER_API_KEY` und die Web-Service-ID als Variable `RENDER_SERVICE_ID` hinterlegen. Nach erfolgreichen Prüfungen stellt der CI/CD-Workflow den geprüften Commit von `main` bereit. Er überprüft, ob der Commit auf Render live ist und der datenbankgestützte Endpunkt `/healthz` antwortet.
-
-## Optionale XRechnung-Validierung und Stapelexport
-
-Java führt KoSIT aus, Kotlin und Spring Boot stellen den authentifizierten XML-Endpunkt bereit. Mit Java 21 und `mvn -f services/validator/pom.xml package` bauen. `KOSIT_JAR`, `KOSIT_CONFIG` (Ordner mit scenarios.xml) und ein gemeinsames `VALIDATOR_TOKEN` setzen. Das JAR starten und in Django denselben Token sowie `VALIDATOR_URL` hinterlegen. Den Validierungsdienst privat betreiben. Django speichert das Ergebnis für XRechnung-XML unabhängig von Feldprüfungen und KI-Vorschlag.
-
-Mit `go build` in `services/exporter` den CSV-Exporter bauen. Den absoluten Programmpfad als `GO_EXPORT_BINARY` setzen und `python manage.py run_export_worker` mit derselben Datenbank starten. Im Webdienst `BATCH_EXPORT_ENABLED=1` setzen. Prüfende können monatliche Exporte nach Freigabedatum anfordern und ihre fertigen CSV-Dateien herunterladen. Fehlgeschlagene Exporte werden bis zu dreimal versucht. Vor dem Start die Django-Migrationen ausführen.
-
-Das Render-Image enthält den Go-Worker und startet den Java-/Kotlin-Validator bei Bedarf. Beim Image-Build wird die fiktive Rechnung mit Java/Kotlin und KoSIT validiert. Beim Start gleicht Django das Ergebnis mit der Originaldatei ab und legt eine Beispielfreigabe an. Prüfende können die Beispiel-CSV erstellen und herunterladen. Die Online-Demo akzeptiert die bereitgestellte fiktive XML-Datei. Nach dem Upload startet die Klassifizierung und die Rechnung lässt sich in einer Lesansicht öffnen. Die Steuerprüfung kann fiktive Rechnungen freigeben oder zurückstellen.
-
-### Rollen der Online-Demo
+## Rollen der Online-Demo
 
 | Konto | Aufgabe | Render-Variable für das Passwort |
 |---|---|---|
