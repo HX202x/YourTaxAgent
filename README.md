@@ -33,10 +33,8 @@ python -m pip install -r requirements.txt
 python manage.py migrate
 ```
 
-In PowerShell ein eigenes Demo-Passwort setzen und die Daten anlegen.
-
 ```powershell
-$env:DEMO_PASSWORD = "lokales-passwort-ersetzen"
+$env:DEMO_PASSWORD = "gTYqmgk3OikFDDGv9CrGvW5Zh9iB7YfHN9cxcUEBi5Y="
 python manage.py seed_demo
 python manage.py runserver
 ```
