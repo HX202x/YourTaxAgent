@@ -17,15 +17,6 @@ The [sample invoice](taxapp/fixtures/xrechnung-demo-2026-002.xml) uses UBL 2.1 w
 - **Invoice intake.** Django parses selected UBL and CII fields and reads the embedded XML in ZUGFeRD PDFs. The database stores the original file bytes, their SHA-256 checksum, and the extracted data.
 - **AI assistance.** With a server-side `GEMINI_API_KEY`, Gemini 2.5 Flash-Lite (`gemini-2.5-flash-lite`) receives short line-item descriptions and suggests an internal expense category with a German explanation and supporting text.
 - **Tax review.** Django checks selected invoice fields relevant to section 14(4) of the German VAT Act (`§ 14 Abs. 4 UStG`). The reviewer records the decision alongside the most recent category suggestion. The implemented checks cover preliminary review.
-- **Access control.** The application uses Django accounts and role-based permissions. Account provisioning is internal.
-
-| Group in the app | Permissions |
-|---|---|
-| Erfassung | View and download invoices, upload files, and request classification |
-| Prüfung | View and download invoices, record review decisions, and export CSV |
-| Administration | View invoices and their review history |
-
-Users may belong to more than one group. The hosted demo has three separate accounts and permits uploads and reviews of its fictional invoices.
 
 ## Run locally
 

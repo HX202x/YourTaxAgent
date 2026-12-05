@@ -39,16 +39,6 @@ python manage.py runserver
 
 Danach http://127.0.0.1:8000 öffnen und als `taxstaff` anmelden. Lokal wird standardmäßig SQLite verwendet. Für PostgreSQL die Verbindungs-URL als `DATABASE_URL` bereitstellen. Optional `GEMINI_API_KEY` serverseitig setzen und nur fiktive Daten mit dem kostenlosen Tarif verwenden.
 
-## Berechtigungen
-
-| Gruppe | Rechte |
-|---|---|
-| Erfassung | Rechnungen lesen, Originale herunterladen, hochladen und klassifizieren |
-| Prüfung | Rechnungen lesen, Originale herunterladen, Entscheidung speichern und CSV exportieren |
-| Administration | Rechnungen und deren Prüfverlauf lesen |
-
-Gruppen können kombiniert werden. Benutzer werden intern über Django provisioniert. Es gibt keine öffentliche Registrierung. In der Render-Demo meldet sich `taxstaff` mit der Rolle Erfassung an. Der Upload ist auf fiktive Beispielrechnungen beschränkt.
-
 ## Architektur
 
 - Django interpretiert ausgewählte UBL- und CII-Felder. Bei ZUGFeRD wird die eingebettete XML-Datei gelesen. Originalbytes und SHA-256 werden separat vom strukturierten Datensatz gespeichert.
