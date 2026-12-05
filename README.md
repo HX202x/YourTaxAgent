@@ -10,7 +10,7 @@ Deutschsprachige Full-Stack-Anwendung für die interne Prüfung elektronischer E
 
 ## Einladungsdemo
 
-Melden Sie sich mit dem Benutzernamen `taxstaff` und dem Passwort aus der Render-Variable `DEMO_PASSWORD` an.
+Melden Sie sich mit dem Benutzernamen `taxstaff` und dem Passwort `gTYqmgk3OikFDDGv9CrGvW5Zh9iB7YfHN9cxcUEBi5Y=` an.
 
 Einladungszugang anfordern und die fiktive Rechnung **DEMO-2026-002** öffnen. Die Anwendung zeigt den gespeicherten Kostenkategorievorschlag, die Rechnungsdaten und die implementierten Feldprüfungen. Das vorbefüllte KI-Beispiel ist als simuliert gekennzeichnet.
 
