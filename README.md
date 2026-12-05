@@ -49,6 +49,8 @@ Danach http://127.0.0.1:8000 öffnen und als `taxstaff` anmelden. Lokal wird sta
 
 ## Rollen der Online-Demo
 
-| Konto | Aufgabe | Render-Variable für das Passwort |
-|---|---|---|
-| `taxstaff` | Erfassen und klassifizieren | `DEMO_PASSWORD` |
+**Benutzername** `taxstaff`
+
+**Aufgabe** Erfassen und klassifizieren
+
+**Passwort** Der in Render gesetzte Wert von `DEMO_PASSWORD`.

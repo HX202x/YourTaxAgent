@@ -41,6 +41,8 @@ Open [localhost:8000](http://127.0.0.1:8000) and sign in as `taxstaff`. Local de
 
 ## Hosted demo accounts
 
-| Username | Responsibility | Render password variable |
-|---|---|---|
-| `taxstaff` | Upload and classify | `DEMO_PASSWORD` |
+**Username** `taxstaff`
+
+**Role** Upload and classify invoices
+
+**Password** The value of `DEMO_PASSWORD` set in Render.
