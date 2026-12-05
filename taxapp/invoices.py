@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from defusedxml.ElementTree import fromstring
+from .cost_policies import retrieve_policies
 
 CATEGORIES = ["Software-Abonnements", "Büromaterial", "Externe Dienstleistungen", "Sonstiges"]
 DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite"
@@ -76,7 +77,11 @@ def parse(original, filename):
 
 
 ANALYSIS_FIELDS = {"category": {"type": "STRING", "enum": CATEGORIES},
-                   "reason": {"type": "STRING"}, "evidence": {"type": "STRING"}}
+                   "reason": {"type": "STRING"}, "evidence": {"type": "STRING"},
+                   "policy_id": {"type": "STRING"}}
+POLICY_INSTRUCTIONS = ("Nutze die mitgelieferten Abschnitte der internen Beispielrichtlinie. "
+                       "Gib unter policy_id die ID eines für diese Rechnung mitgelieferten Abschnitts an. "
+                       "Bei mehreren passenden Abschnitten bevorzuge den spezifischsten.")
 
 
 def generate_classification(data, schema, instruction, timeout):
@@ -114,30 +119,36 @@ def generate_classification(data, schema, instruction, timeout):
     return answer, model
 
 
-def checked_analysis(answer, excerpts, model):
+def checked_analysis(answer, excerpts, model, policies):
     if not isinstance(answer, dict):
         raise ValueError("Ungültiges KI-Ergebnis.")
-    category, reason, evidence = (answer.get(field) for field in ANALYSIS_FIELDS)
+    category, reason, evidence, policy_id = (answer.get(field) for field in ANALYSIS_FIELDS)
+    reference = next((policy for policy in policies if policy["id"] == policy_id), None)
     if (category not in CATEGORIES or not isinstance(reason, str) or not reason.strip()
             or not isinstance(evidence, str) or not evidence.strip()
-            or not any(evidence in excerpt for excerpt in excerpts)):
+            or not any(evidence in excerpt for excerpt in excerpts) or reference is None):
         raise ValueError("Ungültiges KI-Ergebnis.")
-    return {"category": category, "reason": reason[:2000], "evidence": evidence, "model": model}
+    return {"category": category, "reason": reason[:2000], "evidence": evidence,
+            "model": model, "policy_reference": reference}
 
 
 def classify(items):
     excerpts = [item[:300] for item in items[:20]]
+    if not excerpts:
+        raise ValueError("Keine Rechnungspositionen für die Klassifizierung vorhanden.")
+    policies = retrieve_policies(excerpts)
     schema = {"type": "OBJECT", "properties": ANALYSIS_FIELDS, "required": list(ANALYSIS_FIELDS)}
-    response, model = generate_classification(excerpts, schema, "", 15)
-    return checked_analysis(response, excerpts, model)
+    response, model = generate_classification({"items": excerpts, "policies": policies}, schema, POLICY_INSTRUCTIONS, 20)
+    return checked_analysis(response, excerpts, model, policies)
 
 
 def classify_demo_batch(invoices):
+    policies = {number: retrieve_policies(items) for number, items in invoices.items()}
     fields = {"number": {"type": "STRING"}, **ANALYSIS_FIELDS}
     schema = {"type": "ARRAY", "items": {"type": "OBJECT", "properties": fields, "required": list(fields)}}
     analyzed, model = generate_classification(
-        [{"number": number, "items": items} for number, items in invoices.items()],
-        schema, "Gib für jede Rechnungsnummer genau ein Ergebnis mit einem kurzen Satz als Begründung aus.", 55,
+        [{"number": number, "items": items, "policies": policies[number]} for number, items in invoices.items()],
+        schema, POLICY_INSTRUCTIONS + " Gib für jede Rechnungsnummer genau ein Ergebnis mit einem kurzen Satz als Begründung aus.", 55,
     )
     if not isinstance(analyzed, list) or len(analyzed) != len(invoices):
         raise ValueError("Das KI-Ergebnis enthält nicht alle Rechnungen.")
@@ -146,5 +157,5 @@ def classify_demo_batch(invoices):
         number = row.get("number") if isinstance(row, dict) else None
         if not isinstance(number, str) or number not in invoices or number in results:
             raise ValueError("Das KI-Ergebnis enthält ungültige Rechnungsnummern.")
-        results[number] = checked_analysis(row, invoices[number], model)
+        results[number] = checked_analysis(row, invoices[number], model, policies[number])
     return results

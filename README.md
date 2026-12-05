@@ -53,6 +53,7 @@ Gruppen können kombiniert werden. Benutzer werden intern über Django provision
 
 - Django interpretiert ausgewählte UBL- und CII-Felder. Bei ZUGFeRD wird die eingebettete XML-Datei gelesen. Originalbytes und SHA-256 werden separat vom strukturierten Datensatz gespeichert.
 - Die implementierten Feldprüfungen zeigen ausgewählte Prüfindikatoren zu § 14 Abs. 4 UStG. Sie sind eine Vorprüfung. XML-Schemavalidierung, Sonderfälle, Unternehmens-SSO und ein vollständiger Nachweis zum Vorsteuerabzug sind offen.
+- Die RAG-Suche wählt pro Rechnung passende Abschnitte einer versionierten, fiktiven Kostenrichtlinie aus. Die Analyse speichert den zitierten Abschnitt und zeigt ihn in der Rechnung an.
 - Gemini erhält kurze Positionsbeschreibungen und schlägt eine interne Kostenkategorie vor. Entscheidungen werden zusammen mit dem jeweils letzten Vorschlag und dem Prüfer gespeichert.
 
 ## Rollen der Online-Demo

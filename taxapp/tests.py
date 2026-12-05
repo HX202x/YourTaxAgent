@@ -15,7 +15,7 @@ from unittest import skipUnless
 
 from .management.commands.seed_demo import SAMPLE
 from .demo_upload import SAMPLES
-from .invoices import parse
+from .invoices import classify, classify_demo_batch, parse
 from .models import Invoice, Review
 
 
@@ -60,6 +60,33 @@ class InvoiceWorkflowTests(TestCase):
         self.assertEqual(data["amount"], "119.00")
         self.assertEqual(data["service_date"], "2026-11-01")
         self.assertEqual(findings, [])
+
+    def test_analysis_retrieves_policy_and_rejects_an_unknown_citation(self):
+        response = {"category": "Büromaterial", "reason": "Büroverbrauchsmaterial",
+                    "evidence": "Kopierpapier", "policy_id": "KAT-02"}
+        with patch("taxapp.invoices.generate_classification", return_value=(response, "mock-model")) as provider:
+            result = classify(["Ordner und Kopierpapier"])
+        policy_ids = [policy["id"] for policy in provider.call_args.args[0]["policies"]]
+        self.assertEqual(policy_ids, ["KAT-02", "KAT-00"])
+        self.assertEqual(result["policy_reference"]["id"], "KAT-02")
+        with patch("taxapp.invoices.generate_classification",
+                   return_value=({**response, "policy_id": "KAT-01"}, "mock-model")):
+            with self.assertRaises(ValueError):
+                classify(["Ordner und Kopierpapier"])
+
+    def test_batch_retrieves_independent_policy_context(self):
+        rows = [
+            {"number": "A", "category": "Büromaterial", "reason": "Verbrauchsmaterial",
+             "evidence": "Kopierpapier", "policy_id": "KAT-02"},
+            {"number": "B", "category": "Externe Dienstleistungen", "reason": "Externe Beratung",
+             "evidence": "Beratung", "policy_id": "KAT-03"},
+        ]
+        with patch("taxapp.invoices.generate_classification", return_value=(rows, "mock-model")) as provider:
+            results = classify_demo_batch({"A": ["Kopierpapier"], "B": ["Beratung zur Software-Einführung"]})
+        contexts = provider.call_args.args[0]
+        self.assertEqual(contexts[0]["policies"][0]["id"], "KAT-02")
+        self.assertIn("KAT-03", [policy["id"] for policy in contexts[1]["policies"]])
+        self.assertEqual(results["B"]["policy_reference"]["id"], "KAT-03")
 
     def test_demo_batch_download_and_classification(self):
         self.client.force_login(self.uploader)

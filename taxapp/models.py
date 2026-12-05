@@ -23,6 +23,7 @@ class Analysis(models.Model):
     reason = models.TextField()
     evidence = models.TextField(blank=True)
     model = models.CharField(max_length=100)
+    policy_reference = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
 

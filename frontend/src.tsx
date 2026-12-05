@@ -4,7 +4,8 @@ import "./style.css";
 
 type Session = { user: string | null; roles: string[]; categories: string[]; demo: boolean; batch_export: boolean; live_analysis: boolean };
 type AnalysisAction = { mode: "live" | "example"; analysis_id: number };
-type BatchResult = { id: number; number: string; item: string; expected: string; category: string; model: string };
+type PolicyReference = { id?: string; title?: string; text?: string; version?: string };
+type BatchResult = { id: number; number: string; item: string; expected: string; category: string; model: string; policy_reference?: PolicyReference };
 type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
 type Queue = "Erfassung" | "Prüfung" | "Fertig";
 type Invoice = { id: number; supplier: string; number: string; decision: string; task: Queue; assigned_reviewer: string | null };
@@ -14,7 +15,7 @@ type Detail = {
   data: { number: string; date: string; supplier: string; service_date: string; amount: string; currency: string; items: string[] };
   findings: { field: string; message: string; basis: string }[];
   validation: { status?: "pending" | "accepted" | "rejected" | "unavailable"; findings?: { code: string; message: string; location: string }[] };
-  analyses: { id: number; category: string; reason: string; evidence: string; model: string }[];
+  analyses: { id: number; category: string; reason: string; evidence: string; model: string; policy_reference?: PolicyReference }[];
   reviews: { category: string; decision: string; note: string; reviewer__username: string; created_at: string }[];
 };
 
@@ -197,13 +198,13 @@ function App() {
           <h2>KI-Klassifizierung der Demo-Rechnungen</h2>
           <p role="status">{batchResults.filter(row => row.category === row.expected).length} von {batchResults.length} Vorschlägen stimmen mit den erwarteten Kategorien überein. Modell: {batchResults[0].model}.</p>
           <div className="batch-table"><table>
-            <thead><tr><th>Rechnung</th><th>Position</th><th>KI-Kategorie</th><th>Erwartet</th></tr></thead>
+            <thead><tr><th>Rechnung</th><th>Position</th><th>KI-Kategorie</th><th>Erwartet</th><th>Richtlinie</th></tr></thead>
             <tbody>{batchResults.map(row => <tr key={row.number}>
               <td><button disabled={busy} onClick={() => run(async () => {
                 setAnalysisNotice(null);
                 setDetail(await api<Detail>(`/api/invoices/${row.id}`));
               })}>{row.number}</button></td>
-              <td>{row.item}</td><td>{row.category}</td><td>{row.expected}</td>
+              <td>{row.item}</td><td>{row.category}</td><td>{row.expected}</td><td>{row.policy_reference?.id || "—"}</td>
             </tr>)}</tbody>
           </table></div>
         </section>}
@@ -278,6 +279,11 @@ function App() {
               </form>}
               {analysis ? <div className="result"><p className="muted">{analysis.model}</p>
                 <strong>{analysis.category}</strong><p>{analysis.reason}</p><blockquote>{analysis.evidence}</blockquote>
+                {analysis.policy_reference?.id && <details>
+                  <summary>Interne Beispielrichtlinie · {analysis.policy_reference.id}</summary>
+                  <p><strong>{analysis.policy_reference.title}</strong> · {analysis.policy_reference.version}</p>
+                  <p>{analysis.policy_reference.text}</p>
+                </details>}
               </div> : <p>Keine Klassifizierung vorhanden.</p>}
               {canUpload && (session.live_analysis || session.demo) && <button disabled={busy} onClick={() => run(() => analyzeInvoice(detail.id))}>
                 {analysisPending ? "Analyse wird geladen …" : session.live_analysis ? "KI-Analyse starten" : "Beispielanalyse anzeigen"}
