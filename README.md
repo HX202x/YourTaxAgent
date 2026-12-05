@@ -12,11 +12,11 @@ Deutschsprachige Full-Stack-Anwendung für die interne Prüfung elektronischer E
 
 Melden Sie sich mit dem Benutzernamen `taxstaff` und dem Passwort `gTYqmgk3OikFDDGv9CrGvW5Zh9iB7YfHN9cxcUEBi5Y=` an.
 
-Einladungszugang anfordern und die fiktive Rechnung **DEMO-2026-002** öffnen. Die Anwendung zeigt den gespeicherten Kostenkategorievorschlag, die Rechnungsdaten und die implementierten Feldprüfungen. Das vorbefüllte KI-Beispiel ist als simuliert gekennzeichnet.
+Einladungszugang anfordern und die fiktiven Rechnungen öffnen. Die Anwendung zeigt den gespeicherten Kostenkategorievorschlag, die Rechnungsdaten und die implementierten Feldprüfungen. Das vorbefüllte KI-Beispiel ist als simuliert gekennzeichnet.
 
 Die XML-Datei in `taxapp/fixtures/` verwendet UBL 2.1 mit XRechnung-3.0-Profilkennung. Sie enthält einen Leistungszeitraum, eine Softwarelizenz sowie Netto-, Umsatzsteuer- und Bruttobeträge.
 
-Der GitHub-Workflow **Anwendung und XRechnung prüfen** baut die React-Oberfläche und testet den Django-Login, Rollenrechte, die Speicherung der Originaldatei sowie die Freigabe und den CSV-Export mit PostgreSQL. Parallel prüft KoSIT Validator 1.6.3 mit der XRechnung-3.0.2-Konfiguration vom 31. August 2026 die Demorechnung. Der Job erwartet deren Annahme und die Ablehnung einer Variante ohne Käuferreferenz (BR-DE-15). Er veröffentlicht die XML- und HTML-Berichte als Workflow-Artefakt.
+Der GitHub-Workflow **Anwendung und XRechnung prüfen** baut die React-Oberfläche und testet den Django-Login, Rollenrechte, die Speicherung der Originaldatei. Parallel prüft KoSIT Validator 1.6.3 mit der XRechnung-3.0.2-Konfiguration vom 31. August 2026 die Demorechnung. Der Job erwartet deren Annahme und die Ablehnung einer Variante ohne Käuferreferenz (BR-DE-15). Er veröffentlicht die XML- und HTML-Berichte als Workflow-Artefakt.
 
 Mit Java 11 oder neuer und den [offiziellen KoSIT-Dateien](https://github.com/itplr-kosit/validator-configuration-xrechnung/blob/master/docs/usage.md) lässt sich dieselbe Prüfung lokal starten. Das Ausgabeverzeichnis muss für jeden Lauf neu sein.
 
