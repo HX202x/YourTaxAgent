@@ -238,7 +238,6 @@ function App() {
           {!analysis && !analysisPending && <p>Für diese Rechnung liegt noch keine Analyse vor.</p>}
           {analysis && <textarea className="analysis-output" ref={analysisOutput} aria-label="Analyseergebnis"
             readOnly rows={8} value={[
-              analysis.model,
               `Vorgeschlagene Kostenkategorie: ${analysis.category}`,
               `Begründung: ${analysis.reason}`,
               `Beleg aus der Rechnung: ${analysis.evidence}`,
