@@ -50,9 +50,11 @@ def main():
     session = post("/api/login", {"username": "taxstaff", "password": "container-smoke-only-password"})
     assert session["demo"] and session["batch_export"] and session["roles"] == ["Erfassung"]
     invoices = json.loads(get("/api/invoices"))["invoices"]
-    samples = [invoice for invoice in invoices if invoice["demo_pack"]]
-    assert len(samples) == 20
-    for sample_invoice in samples:
+    assert {invoice["number"] for invoice in invoices} == {
+        "DEMO-2026-002", "DEMO-2026-003", "DEMO-2026-013", "DEMO-2026-019", "DEMO-2026-021",
+    }
+    assert len(invoices) == 5
+    for sample_invoice in invoices:
         sample_detail = json.loads(get(f"/api/invoices/{sample_invoice['id']}"))
         assert sample_detail["analyses"]
     invoice = next(invoice for invoice in invoices if invoice["number"] == "DEMO-2026-002")

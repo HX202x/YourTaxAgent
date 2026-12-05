@@ -135,8 +135,10 @@ def listing(request):
         last_decision=Subquery(review.values("decision")[:1]),
         last_reviewed=Subquery(review.values("created_at")[:1]),
         last_analyzed=Subquery(analysis.values("created_at")[:1]),
-    ).order_by("-id")[:100]
-    return JsonResponse({"invoices": [summary(invoice) for invoice in invoices]})
+    ).order_by("-id")
+    if os.getenv("DEMO_MODE") == "1":
+        invoices = invoices.filter(simulated=True, checksum__in=demo_upload.SHOWCASE_CHECKSUMS)
+    return JsonResponse({"invoices": [summary(invoice) for invoice in invoices[:100]]})
 
 
 @require_GET

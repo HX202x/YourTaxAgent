@@ -59,6 +59,13 @@ BY_NUMBER = {sample.number: sample for sample in SAMPLES}
 FILENAME = SAMPLES[0].filename
 SAMPLE = SAMPLES[0].original
 CHECKSUM = SAMPLES[0].checksum
+SHOWCASE_CHECKSUMS = (
+    hashlib.sha256(ORIGINAL).hexdigest(),
+    BY_NUMBER["DEMO-2026-003"].checksum,
+    BY_NUMBER["DEMO-2026-013"].checksum,
+    BY_NUMBER["DEMO-2026-019"].checksum,
+    BY_NUMBER["DEMO-2026-021"].checksum,
+)
 
 
 def saved_validation(checksum):
