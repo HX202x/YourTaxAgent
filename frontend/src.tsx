@@ -256,12 +256,18 @@ function App() {
               {analysis && <textarea className="analysis-output" ref={analysisOutput} aria-label="Analyseergebnis"
                 readOnly rows={8} value={[
                   analysis.model,
-                  analysis.category,
-                  analysis.reason,
-                  analysis.evidence,
-                  analysis.policy_reference?.title,
+                  `Vorgeschlagene Kostenkategorie: ${analysis.category}`,
+                  `Begründung: ${analysis.reason}`,
+                  `Beleg aus der Rechnung: ${analysis.evidence}`,
+                  analysis.policy_reference?.title && `Interne Richtlinie: ${analysis.policy_reference.title}`,
                   analysis.policy_reference?.text,
                 ].filter(Boolean).join("\n\n")} />}
+              {analysis && <section aria-labelledby="tax-reference-title">
+                <h3 id="tax-reference-title">Steuerrechtlicher Bezug</h3>
+                <p><a href="https://www.gesetze-im-internet.de/estg/__4.html">§ 4 Absatz 4 EStG – Betriebsausgaben</a></p>
+                <blockquote>Betriebsausgaben sind die Aufwendungen, die durch den Betrieb veranlasst sind.</blockquote>
+                <p>Maßgeblich für die Einordnung als Betriebsausgabe ist der betriebliche Zweck. Die vorgeschlagene Kostenkategorie ergibt sich aus der Rechnungsposition und der internen Richtlinie. Ob die Ausgabe betrieblich veranlasst ist, wird im Einzelfall geprüft.</p>
+              </section>}
               {analysisNotice && "error" in analysisNotice &&
                 <p className="warning" role="alert">{analysisNotice.error}</p>}
               <h3>Bearbeitungsstatus</h3>
