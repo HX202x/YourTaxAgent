@@ -31,10 +31,8 @@ python -m pip install -r requirements.txt
 python manage.py migrate
 ```
 
-In PowerShell, set a demo password of at least 16 characters, seed the example, and start Django.
-
 ```powershell
-$env:DEMO_PASSWORD = "replace-with-a-local-demo-password"
+$env:DEMO_PASSWORD = "gTYqmgk3OikFDDGv9CrGvW5Zh9iB7YfHN9cxcUEBi5Y="
 python manage.py seed_demo
 python manage.py runserver
 ```
