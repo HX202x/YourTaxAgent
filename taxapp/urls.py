@@ -27,6 +27,7 @@ from .extensions import validate_xml
 from .models import Analysis, ExportJob, Invoice, Review
 
 ROLES = {"Erfassung", "Prüfung", "Administration"}
+DEMO_USERNAME = "taxstaff"
 MAX_UPLOAD = 5 * 1024 * 1024
 EXAMPLE_ANALYSIS_MODEL = "Beispielergebnis (simuliert)"
 
@@ -92,6 +93,8 @@ def sign_in(request):
     data = body(request)
     name, password = data.get("username"), data.get("password")
     if not isinstance(name, str) or not isinstance(password, str) or len(name) > 150 or len(password) > 256:
+        return error("Ungültige Zugangsdaten.", 401)
+    if os.getenv("DEMO_MODE") == "1" and name != DEMO_USERNAME:
         return error("Ungültige Zugangsdaten.", 401)
     user = authenticate(request, username=name, password=password)
     if user is None or not roles(user):

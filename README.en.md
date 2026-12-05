@@ -15,7 +15,6 @@ The [sample invoice](taxapp/fixtures/xrechnung-demo-2026-002.xml) uses UBL 2.1 w
 ## How it works
 
 - **Invoice intake.** Django parses selected UBL and CII fields and reads the embedded XML in ZUGFeRD PDFs. The database stores the original file bytes, their SHA-256 checksum, and the extracted data.
-- **Policy retrieval (RAG).** The application finds relevant sections of a versioned fictional cost policy for each invoice and shows the cited section alongside the result.
 - **AI assistance.** With a server-side `GEMINI_API_KEY`, Gemini 2.5 Flash-Lite (`gemini-2.5-flash-lite`) receives short line-item descriptions and suggests an internal expense category with a German explanation and supporting text.
 - **Tax review.** Django checks selected invoice fields relevant to section 14(4) of the German VAT Act (`§ 14 Abs. 4 UStG`). The reviewer records the decision alongside the most recent category suggestion. The implemented checks cover preliminary review.
 - **Access control.** The application uses Django accounts and role-based permissions. Account provisioning is internal.
@@ -45,12 +44,10 @@ python manage.py seed_demo
 python manage.py runserver
 ```
 
-Open [localhost:8000](http://127.0.0.1:8000) and sign in as `bewerbung`. Local development defaults to SQLite. Set `DATABASE_URL` to connect PostgreSQL. Use fictional invoices for Gemini free-tier testing.
+Open [localhost:8000](http://127.0.0.1:8000) and sign in as `taxstaff`. Local development defaults to SQLite. Set `DATABASE_URL` to connect PostgreSQL. Use fictional invoices for Gemini free-tier testing.
 
 ## Hosted demo accounts
 
 | Username | Responsibility | Render password variable |
 |---|---|---|
-| `bewerbung` | Upload and classify | `DEMO_PASSWORD` |
-| `demo-pruefung` | Review, approve, or return | `DEMO_REVIEW_PASSWORD` |
-| `demo-admin` | Assign reviewers | `DEMO_ADMIN_PASSWORD` |
+| `taxstaff` | Upload and classify | `DEMO_PASSWORD` |

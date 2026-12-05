@@ -2,7 +2,6 @@
 
 import http.cookiejar
 import json
-import time
 from urllib.request import HTTPCookieProcessor, Request, build_opener
 from urllib.error import HTTPError
 from io import BytesIO
@@ -48,7 +47,7 @@ def forbidden(action):
 def main():
     assert get("/healthz?demo=ready") == b"ok"
     get("/api/session")
-    session = post("/api/login", {"username": "bewerbung", "password": "container-smoke-only-password"})
+    session = post("/api/login", {"username": "taxstaff", "password": "container-smoke-only-password"})
     assert session["demo"] and session["batch_export"] and session["roles"] == ["Erfassung"]
     invoice = json.loads(get("/api/invoices"))["invoices"][0]
     detail = json.loads(get(f"/api/invoices/{invoice['id']}"))
@@ -79,33 +78,14 @@ def main():
     forbidden(lambda: get("/api/reviewers"))
 
     post("/api/logout", {})
-    admin = post("/api/login", {"username": "demo-admin", "password": "container-smoke-admin-password"})
-    assert admin["roles"] == ["Administration"]
-    reviewers = json.loads(get("/api/reviewers"))["reviewers"]
-    assert len(reviewers) == 1 and reviewers[0]["username"] == "demo-pruefung"
-    post(url + "/assignment", {"reviewer_id": reviewers[0]["id"]})
-    assert json.loads(get(url))["assigned_reviewer"] == "demo-pruefung"
-    forbidden(lambda: post(url + "/review", decision))
-
-    post("/api/logout", {})
-    reviewer = post("/api/login", {"username": "demo-pruefung", "password": "container-smoke-review-password"})
-    assert reviewer["roles"] == ["Prüfung"]
-    forbidden(lambda: upload(sample))
-    forbidden(lambda: post(url + "/assignment", {"reviewer_id": None}))
-    post(url + "/review", decision)
-    assert json.loads(get(url))["task"] == "Fertig"
-    job = post("/api/exports", {})
-    for _ in range(20):
-        state = json.loads(get(f"/api/exports/{job['id']}"))["status"]
-        if state == "ready":
-            csv = get(f"/api/exports/{job['id']}/download").decode("utf-8-sig")
-            assert "DEMO-2026-002" in csv and "DEMO-2026-003" in csv and "Software-Abonnements" in csv
-            print("Hosted demo: three logins, role restrictions, assignment, approval and export verified.")
-            return
-        if state == "failed":
-            break
-        time.sleep(2)
-    raise SystemExit("Go export did not become ready.")
+    for username in ("bewerbung", "demo-pruefung", "demo-admin"):
+        try:
+            post("/api/login", {"username": username, "password": "container-smoke-only-password"})
+        except HTTPError as error:
+            assert error.code == 401
+        else:
+            raise AssertionError(f"Retired demo account can still sign in: {username}")
+    print("Hosted demo: taxstaff login, upload, classification and role restrictions verified.")
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ python manage.py seed_demo
 python manage.py runserver
 ```
 
-Danach http://127.0.0.1:8000 öffnen und als `bewerbung` anmelden. Lokal wird standardmäßig SQLite verwendet. Für PostgreSQL die Verbindungs-URL als `DATABASE_URL` bereitstellen. Optional `GEMINI_API_KEY` serverseitig setzen und nur fiktive Daten mit dem kostenlosen Tarif verwenden.
+Danach http://127.0.0.1:8000 öffnen und als `taxstaff` anmelden. Lokal wird standardmäßig SQLite verwendet. Für PostgreSQL die Verbindungs-URL als `DATABASE_URL` bereitstellen. Optional `GEMINI_API_KEY` serverseitig setzen und nur fiktive Daten mit dem kostenlosen Tarif verwenden.
 
 ## Berechtigungen
 
@@ -47,19 +47,16 @@ Danach http://127.0.0.1:8000 öffnen und als `bewerbung` anmelden. Lokal wird st
 | Prüfung | Rechnungen lesen, Originale herunterladen, Entscheidung speichern und CSV exportieren |
 | Administration | Rechnungen und deren Prüfverlauf lesen |
 
-Gruppen können kombiniert werden. Benutzer werden intern über Django provisioniert. Es gibt keine öffentliche Registrierung. Die Render-Demo verwendet drei getrennte Zugänge. Upload und Prüfung sind auf die fiktiven Beispielrechnungen beschränkt.
+Gruppen können kombiniert werden. Benutzer werden intern über Django provisioniert. Es gibt keine öffentliche Registrierung. In der Render-Demo meldet sich `taxstaff` mit der Rolle Erfassung an. Der Upload ist auf fiktive Beispielrechnungen beschränkt.
 
 ## Architektur
 
 - Django interpretiert ausgewählte UBL- und CII-Felder. Bei ZUGFeRD wird die eingebettete XML-Datei gelesen. Originalbytes und SHA-256 werden separat vom strukturierten Datensatz gespeichert.
 - Die implementierten Feldprüfungen zeigen ausgewählte Prüfindikatoren zu § 14 Abs. 4 UStG. Sie sind eine Vorprüfung. XML-Schemavalidierung, Sonderfälle, Unternehmens-SSO und ein vollständiger Nachweis zum Vorsteuerabzug sind offen.
-- Die RAG-Suche wählt pro Rechnung passende Abschnitte einer versionierten, fiktiven Kostenrichtlinie aus. Die Analyse speichert den zitierten Abschnitt und zeigt ihn in der Rechnung an.
 - Gemini erhält kurze Positionsbeschreibungen und schlägt eine interne Kostenkategorie vor. Entscheidungen werden zusammen mit dem jeweils letzten Vorschlag und dem Prüfer gespeichert.
 
 ## Rollen der Online-Demo
 
 | Konto | Aufgabe | Render-Variable für das Passwort |
 |---|---|---|
-| `bewerbung` | Erfassen und klassifizieren | `DEMO_PASSWORD` |
-| `demo-pruefung` | Steuerlich prüfen, freigeben oder zurückstellen | `DEMO_REVIEW_PASSWORD` |
-| `demo-admin` | Prüfende zuweisen | `DEMO_ADMIN_PASSWORD` |
+| `taxstaff` | Erfassen und klassifizieren | `DEMO_PASSWORD` |

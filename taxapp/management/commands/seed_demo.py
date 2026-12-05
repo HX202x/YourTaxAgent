@@ -8,8 +8,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from taxapp.invoices import parse
-from taxapp.models import Analysis, Invoice, Review
-from taxapp.urls import EXAMPLE_ANALYSIS_MODEL, ROLES
+from taxapp.models import Analysis, Invoice
+from taxapp.urls import DEMO_USERNAME, EXAMPLE_ANALYSIS_MODEL, ROLES
 
 SAMPLE_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "xrechnung-demo-2026-002.xml"
 SAMPLE = SAMPLE_PATH.read_bytes()
@@ -31,18 +31,24 @@ def demo_account(username, role, password):
 
 
 class Command(BaseCommand):
-    help = "Erstellt getrennte Einladungszugänge und eine fiktive XRechnung."
+    help = "Richtet den Demo-Zugang und eine fiktive XRechnung ein."
 
     @transaction.atomic
     def handle(self, *args, **options):
         for role in ROLES:
             Group.objects.get_or_create(name=role)
-        user = demo_account(os.getenv("DEMO_USERNAME", "bewerbung"), "Erfassung", os.getenv("DEMO_PASSWORD", ""))
-        reviewer = None
-        if password := os.getenv("DEMO_REVIEW_PASSWORD"):
-            reviewer = demo_account("demo-pruefung", "Prüfung", password)
-        if password := os.getenv("DEMO_ADMIN_PASSWORD"):
-            demo_account("demo-admin", "Administration", password)
+        previous = User.objects.filter(username="bewerbung").first()
+        if previous:
+            if (previous.is_staff or previous.is_superuser
+                    or not previous.groups.filter(name="Erfassung").exists()
+                    or User.objects.filter(username=DEMO_USERNAME).exists()):
+                raise CommandError("Der bisherige Demo-Zugang kann nicht eindeutig umbenannt werden.")
+            previous.username = DEMO_USERNAME
+            previous.save(update_fields=["username"])
+        user = demo_account(DEMO_USERNAME, "Erfassung", os.getenv("DEMO_PASSWORD", ""))
+        for username, role in (("demo-pruefung", "Prüfung"), ("demo-admin", "Administration")):
+            User.objects.filter(username=username, groups__name=role,
+                                is_staff=False, is_superuser=False).update(is_active=False)
         kind, data, findings = parse(SAMPLE, SAMPLE_PATH.name)
         checksum = hashlib.sha256(SAMPLE).hexdigest()
         invoice, created = Invoice.objects.get_or_create(checksum=checksum,
@@ -63,7 +69,3 @@ class Command(BaseCommand):
             elif invoice.validation.get("status") != "accepted":
                 invoice.validation = {"status": "pending", "findings": []}
                 invoice.save(update_fields=["validation"])
-        if invoice.simulated and reviewer and not invoice.reviews.exists():
-            Review.objects.create(invoice=invoice, analysis=invoice.analyses.last(), reviewer=reviewer,
-                                  category="Software-Abonnements", decision="freigegeben",
-                                  note="Vorbereitete Freigabe für die fiktive Demo-Rechnung.")
