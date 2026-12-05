@@ -1,4 +1,5 @@
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -239,9 +240,13 @@ function App() {
         <div className="workspace">
           <aside className="panel"><h2>Rechnungen</h2>
             {visibleInvoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
-              disabled={busy} onClick={() => run(async () => {
-                setAnalysisNotice(null);
-                setDetail(await api<Detail>("/api/invoices/" + item.id));
+              disabled={busy} aria-haspopup="dialog" onClick={() => run(async () => {
+                const invoice = await api<Detail>("/api/invoices/" + item.id);
+                flushSync(() => {
+                  setAnalysisNotice(null);
+                  setDetail(invoice);
+                });
+                preview.current?.showModal();
               })}>
               <strong>{item.number || "Ohne Rechnungsnummer"}</strong><span>{item.supplier || "Lieferant unbekannt"}</span>
               <small>{taskLabels[item.task]}{item.task === "Prüfung" && item.assigned_reviewer && ` · ${item.assigned_reviewer}`}</small>
