@@ -157,12 +157,6 @@ function App() {
           {canUpload && <p><strong>Erfassung</strong> · E-Rechnungen hochladen und klassifizieren. Zurückgestellte Rechnungen erneut bearbeiten.</p>}
           {canReview && <p><strong>Steuerprüfung</strong> · Rechnungsdaten, KoSIT-Ergebnis und Kostenkategorie prüfen. Rechnungen freigeben, zurückstellen oder freigegebene Rechnungen exportieren.</p>}
           {canAssign && <p><strong>Administration</strong> · Offene Rechnungen im Blick behalten und prüfenden Mitarbeitenden zuweisen.</p>}
-          <div className="task-filters" aria-label="Rechnungen nach Zuständigkeit filtern">
-            {(["Alle", "Erfassung", "Prüfung", "Fertig"] as const).map(item =>
-              <button key={item} aria-pressed={queue === item} onClick={() => setQueue(item)}>
-                {item === "Alle" ? "Alle Rechnungen" : taskLabels[item]} ({item === "Alle" ? invoices.length : invoices.filter(invoice => invoice.task === item).length})
-              </button>)}
-          </div>
         </section>
         {canUpload && <section className="panel invoice-upload">
           <h2>E-Rechnung</h2>
@@ -211,6 +205,12 @@ function App() {
         </form>}
         <div className="workspace">
           <aside className="panel"><h2>Rechnungen</h2>
+            <div className="task-filters" role="group" aria-label="Rechnungen nach Bearbeitungsstatus filtern">
+              {(["Alle", "Erfassung", "Prüfung", "Fertig"] as const).map(item =>
+                <button key={item} aria-pressed={queue === item} onClick={() => setQueue(item)}>
+                  {item === "Alle" ? "Alle Rechnungen" : taskLabels[item]} ({item === "Alle" ? invoices.length : invoices.filter(invoice => invoice.task === item).length})
+                </button>)}
+            </div>
             {visibleInvoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
               disabled={busy} aria-haspopup="dialog" onClick={() => run(async () => {
                 const invoice = await api<Detail>("/api/invoices/" + item.id);

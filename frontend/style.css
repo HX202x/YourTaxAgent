@@ -13,7 +13,7 @@ h3 { font-size: 1rem; margin-top: 20px; }
 .login { max-width: 420px; margin: 8vh auto; }
 .title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .workspace { display: grid; grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); gap: 16px; }
-aside button { display: grid; width: 100%; text-align: left; gap: 4px; margin-bottom: 8px; overflow-wrap: anywhere; }
+aside > button { display: grid; width: 100%; text-align: left; gap: 4px; margin-bottom: 8px; overflow-wrap: anywhere; }
 aside button.selected { background: #d7eee3; border-color: #318270; }
 .muted, aside small { color: #4a6259; }
 .warning { padding: 12px; border-radius: 8px; margin: 8px 0 12px; overflow-wrap: anywhere; }
@@ -34,7 +34,8 @@ a { color: #0c604a; }
 .invoice-upload form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .invoice-upload label { margin: 0; }
 .roles-panel p { margin: 8px 0 12px; }
-.task-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.task-filters { display: grid; gap: 6px; margin-bottom: 16px; }
+.task-filters button { text-align: left; }
 .task-filters button[aria-pressed="true"] { background: #d7eee3; border-color: #318270; }
 .analysis-output { display: block; width: 100%; margin-bottom: 12px; resize: vertical; background: #e5f4ed; color: inherit; }
 .invoice-preview { width: min(680px, calc(100vw - 32px)); max-height: 85vh; color: inherit; overflow: auto; }
