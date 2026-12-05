@@ -43,6 +43,7 @@ function App() {
   const [analysisPending, setAnalysisPending] = React.useState(false);
   const [analysisNotice, setAnalysisNotice] = React.useState<(AnalysisAction | { error: string }) | null>(null);
   const [uploadPending, setUploadPending] = React.useState(false);
+  const [hasUploadFile, setHasUploadFile] = React.useState(false);
   const [batchPending, setBatchPending] = React.useState(false);
   const [batchResults, setBatchResults] = React.useState<BatchResult[]>([]);
   const [queue, setQueue] = React.useState<Queue | "Alle">("Alle");
@@ -117,6 +118,7 @@ function App() {
   const analysis = detail?.analyses.find(item => analysisNotice && "analysis_id" in analysisNotice && analysisNotice.analysis_id === item.id)
     ?? detail?.analyses.at(-1);
   const canUpload = session?.roles.includes("Erfassung");
+  const canAnalyze = session?.live_analysis || session?.demo;
   const canReview = session?.roles.includes("Prüfung");
   const canAssign = session?.roles.includes("Administration");
   const visibleInvoices = queue === "Alle" ? invoices : invoices.filter(invoice => invoice.task === queue);
@@ -133,7 +135,7 @@ function App() {
     <header><span className="brand">YourTaxHelper</span>
       {session?.user && <div className="identity">{session.user} · {session.roles.join(" / ")}
         <button disabled={busy} onClick={() => run(async () => {
-          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setBatchResults([]); setReviewers([]); setQueue("Alle");
+          await api("/api/logout", {}); setSession(await api<Session>("/api/session")); setDetail(null); setInvoices([]); setExportJob(null); setAnalysisNotice(null); setHasUploadFile(false); setBatchResults([]); setReviewers([]); setQueue("Alle");
         })}>Abmelden</button></div>}
     </header>
     <main>
@@ -170,21 +172,31 @@ function App() {
             event.preventDefault();
             const form = event.currentTarget;
             const file = new FormData(form);
+            if (!hasUploadFile) {
+              if (detail && canAnalyze) void run(() => analyzeInvoice(detail.id));
+              return;
+            }
             void run(async () => {
               setAnalysisNotice(null);
               setUploadPending(true);
               try {
                 const result = await api<{ id: number }>("/api/upload", file);
                 form.reset();
+                setHasUploadFile(false);
                 await load(result.id);
-                if (session.live_analysis || session.demo) await analyzeInvoice(result.id);
+                if (canAnalyze) await analyzeInvoice(result.id);
               } finally {
                 setUploadPending(false);
               }
             });
           }}>
-            <label>Datei auswählen <input type="file" name="file" accept={session.demo ? ".xml" : ".xml,.pdf"} required /></label>
-            <button className="primary" disabled={busy}>{uploadPending ? "Rechnung wird verarbeitet …" : "Hochladen und klassifizieren"}</button>
+            <label>Datei auswählen <input type="file" name="file" accept={session.demo ? ".xml" : ".xml,.pdf"}
+              disabled={busy} onChange={event => setHasUploadFile(Boolean(event.currentTarget.files?.length))} /></label>
+            <button className="primary" disabled={busy || (!hasUploadFile && !(detail && canAnalyze))}>
+              {analysisPending ? "Analyse wird geladen …" : uploadPending ? "Rechnung wird hochgeladen …" :
+                !hasUploadFile && detail && canAnalyze ? (session.live_analysis ? "Ausgewählte Rechnung mit Gemini analysieren" : "Beispielanalyse anzeigen") :
+                session.live_analysis ? "Hochladen und mit Gemini analysieren" : canAnalyze ? "Hochladen und Beispielanalyse anzeigen" : "Rechnung hochladen"}
+            </button>
           </form>
         </section>}
         {session.demo && canUpload && <section className="panel invoice-upload" aria-labelledby="batch-title">
@@ -273,9 +285,6 @@ function App() {
                   analysis.policy_reference?.title,
                   analysis.policy_reference?.text,
                 ].filter(Boolean).join("\n\n")} />}
-              {canUpload && (session.live_analysis || session.demo) && <button disabled={busy} onClick={() => run(() => analyzeInvoice(detail.id))}>
-                {analysisPending ? "Analyse wird geladen …" : session.live_analysis ? "Mit Gemini analysieren" : "Beispielanalyse anzeigen"}
-              </button>}
               {analysisNotice && "error" in analysisNotice &&
                 <p className="warning" role="alert">{analysisNotice.error}</p>}
               <h3>Zuständigkeit</h3>
