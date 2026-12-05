@@ -205,7 +205,7 @@ def store_demo_invoice(sample, user):
                   "validation": demo_upload.saved_validation(sample.checksum)})
     if not invoice.simulated:
         raise ValueError("Diese Rechnung ist im Demo-Modus nicht verfügbar.")
-    if created:
+    if created or not invoice.analyses.exists():
         Analysis.objects.create(invoice=invoice, category=sample.category,
             reason="Vorbereitete Beispielklassifizierung.", evidence=sample.item, model=EXAMPLE_ANALYSIS_MODEL)
     return invoice, created

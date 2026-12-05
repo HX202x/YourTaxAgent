@@ -7,9 +7,10 @@ from django.contrib.auth.models import Group, User
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from taxapp.demo_upload import SAMPLES
 from taxapp.invoices import parse
 from taxapp.models import Analysis, Invoice
-from taxapp.urls import DEMO_USERNAME, EXAMPLE_ANALYSIS_MODEL, ROLES
+from taxapp.urls import DEMO_USERNAME, EXAMPLE_ANALYSIS_MODEL, ROLES, store_demo_invoice
 
 SAMPLE_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "xrechnung-demo-2026-002.xml"
 SAMPLE = SAMPLE_PATH.read_bytes()
@@ -69,3 +70,5 @@ class Command(BaseCommand):
             elif invoice.validation.get("status") != "accepted":
                 invoice.validation = {"status": "pending", "findings": []}
                 invoice.save(update_fields=["validation"])
+        for sample in SAMPLES:
+            store_demo_invoice(sample, user)

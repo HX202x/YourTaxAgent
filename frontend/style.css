@@ -12,7 +12,6 @@ h3 { font-size: 1rem; margin-top: 20px; }
 .panel { background: white; border: 1px solid #d6e1d9; border-radius: 12px; padding: 22px; min-width: 0; }
 .login { max-width: 420px; margin: 8vh auto; }
 .title { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.workspace { display: grid; grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); gap: 16px; }
 aside > button { display: grid; width: 100%; text-align: left; gap: 4px; margin-bottom: 8px; overflow-wrap: anywhere; }
 aside button.selected { background: #d7eee3; border-color: #318270; }
 .muted, aside small { color: #4a6259; }
@@ -40,4 +39,4 @@ a { color: #0c604a; }
 .analysis-output { display: block; width: 100%; margin-bottom: 12px; resize: vertical; background: #e5f4ed; color: inherit; }
 .analysis-dialog { width: min(680px, calc(100vw - 32px)); max-height: 85vh; color: inherit; overflow: auto; }
 .analysis-dialog::backdrop { background: rgb(16 47 40 / 60%); }
-@media (max-width: 600px) { .workspace { grid-template-columns: 1fr; } header { align-items: start; } }
+@media (max-width: 600px) { header { align-items: start; } }

@@ -49,7 +49,13 @@ def main():
     get("/api/session")
     session = post("/api/login", {"username": "taxstaff", "password": "container-smoke-only-password"})
     assert session["demo"] and session["batch_export"] and session["roles"] == ["Erfassung"]
-    invoice = json.loads(get("/api/invoices"))["invoices"][0]
+    invoices = json.loads(get("/api/invoices"))["invoices"]
+    samples = [invoice for invoice in invoices if invoice["demo_pack"]]
+    assert len(samples) == 20
+    for sample_invoice in samples:
+        sample_detail = json.loads(get(f"/api/invoices/{sample_invoice['id']}"))
+        assert sample_detail["analyses"]
+    invoice = next(invoice for invoice in invoices if invoice["number"] == "DEMO-2026-002")
     detail = json.loads(get(f"/api/invoices/{invoice['id']}"))
     assert detail["simulated"] and detail["validation"]["status"] == "accepted"
     result = post(f"/api/invoices/{invoice['id']}/analyze", {})
