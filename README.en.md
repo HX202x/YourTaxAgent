@@ -10,7 +10,7 @@ YourTaxHelper is a German-language full-stack application for in-house tax teams
 
 ## What the demo shows
 
-Sign in with the username `taxstaff` and the password set in the Render variable `DEMO_PASSWORD`.
+Sign in with the username `taxstaff` and the password `gTYqmgk3OikFDDGv9CrGvW5Zh9iB7YfHN9cxcUEBi5Y=`.
 
 Open the fictional invoice **DEMO-2026-002** with an invited account. The review page shows the original invoice, the extracted fields, a suggested expense category, and results from selected invoice field checks. The preloaded category suggestion is labeled as simulated.
 
