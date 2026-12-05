@@ -225,21 +225,14 @@ function App() {
             </button>)}
             {!visibleInvoices.length && <p>Keine Rechnungen in dieser Ansicht.</p>}
           </aside>
-          {detail && <div className="details">
+          {detail && <div>
             <section className="panel">
-              <div className="title"><h2>Rechnungsdaten</h2><button onClick={() => preview.current?.showModal()}>E-Rechnung öffnen</button></div>
-              <p className="muted">{detail.format}{detail.simulated && " · Fiktive Rechnung"}</p>
-              <dl><dt>Lieferant</dt><dd>{detail.data.supplier || "—"}</dd>
-                <dt>Rechnungsdatum</dt><dd>{detail.data.date || "—"}</dd>
-                <dt>Leistungsdatum</dt><dd>{detail.data.service_date || "—"}</dd>
-                <dt>Bruttobetrag</dt><dd>{detail.data.amount || "—"} {detail.data.currency}</dd></dl>
-              <h3>Positionen</h3><ul>{detail.data.items.map((item, index) => <li key={index}>{item}</li>)}</ul>
               <dialog className="invoice-preview panel" ref={preview} aria-labelledby="invoice-preview-title">
                 <div className="title">
                   <h2 id="invoice-preview-title">E-Rechnung {detail.data.number || ""}</h2>
                   <form method="dialog"><button>Schließen</button></form>
                 </div>
-                <p className="muted">Lesansicht der strukturierten Rechnungsdaten · {detail.format}</p>
+                <p className="muted">{detail.format}{detail.simulated && " · Fiktive Rechnung"}</p>
                 <dl>
                   <dt>Lieferant</dt><dd>{detail.data.supplier || "—"}</dd>
                   <dt>Rechnungsdatum</dt><dd>{detail.data.date || "—"}</dd>
@@ -250,8 +243,6 @@ function App() {
                 <ol>{detail.data.items.map((item, i) => <li key={i}>{item}</li>)}</ol>
                 <a href={`/api/invoices/${detail.id}/original`}>Originaldatei herunterladen</a>
               </dialog>
-            </section>
-            <section className="panel">
               <h2>Kategorie &amp; Prüfung</h2>
               {analysis && <textarea className="analysis-output" ref={analysisOutput} aria-label="Analyseergebnis"
                 readOnly rows={8} value={[
