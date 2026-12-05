@@ -1,5 +1,4 @@
 import * as React from "react";
-import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -9,7 +8,7 @@ type PolicyReference = { id?: string; title?: string; text?: string; version?: s
 type AnalysisResult = { category: string; reason: string; evidence: string; model: string; policy_reference?: PolicyReference };
 type ExportJob = { id: number; status: "queued" | "running" | "ready" | "failed" };
 type Queue = "Erfassung" | "Prüfung" | "Fertig";
-type Invoice = { id: number; demo_pack?: boolean; supplier: string; number: string; decision: string; task: Queue; assigned_reviewer: string | null };
+type Invoice = { id: number; supplier: string; number: string; task: Queue; assigned_reviewer: string | null };
 type Detail = {
   id: number; format: string; filename: string; simulated: boolean; checksum: string;
   task: Queue; uploaded_by: string; assigned_reviewer: string | null;
@@ -46,7 +45,6 @@ function App() {
   const [hasUploadFile, setHasUploadFile] = React.useState(false);
   const [queue, setQueue] = React.useState<Queue | "Alle" | null>(null);
   const [reviewers, setReviewers] = React.useState<{ id: number; username: string }[]>([]);
-  const preview = React.useRef<HTMLDialogElement>(null);
   const analysisOutput = React.useRef<HTMLTextAreaElement>(null);
 
   async function run(task: () => Promise<void>) {
@@ -57,9 +55,8 @@ function App() {
   }
   async function load(id?: number) {
     const result = await api<{ invoices: Invoice[] }>("/api/invoices");
-    const listed = result.invoices.filter(invoice => !invoice.demo_pack);
-    setInvoices(listed);
-    const selected = id ?? listed[0]?.id;
+    setInvoices(result.invoices);
+    const selected = id ?? result.invoices[0]?.id;
     setDetail(selected ? await api<Detail>("/api/invoices/" + selected) : null);
   }
   async function analyzeInvoice(id: number) {
@@ -155,7 +152,7 @@ function App() {
         <section className="panel invoice-upload roles-panel">
           <h2>Meine Aufgaben</h2>
           {canUpload && <p><strong>Erfassung</strong> · E-Rechnungen hochladen und klassifizieren. Zurückgestellte Rechnungen erneut bearbeiten.</p>}
-          {canReview && <p><strong>Steuerprüfung</strong> · Rechnungsdaten, KoSIT-Ergebnis und Kostenkategorie prüfen. Rechnungen freigeben, zurückstellen oder freigegebene Rechnungen exportieren.</p>}
+          {canReview && <p><strong>Steuerprüfung</strong> · KoSIT-Ergebnis und Kostenkategorie prüfen. Rechnungen freigeben, zurückstellen oder freigegebene Rechnungen exportieren.</p>}
           {canAssign && <p><strong>Administration</strong> · Offene Rechnungen im Blick behalten und prüfenden Mitarbeitenden zuweisen.</p>}
         </section>
         {canUpload && <section className="panel invoice-upload">
@@ -208,18 +205,16 @@ function App() {
           <aside className="panel"><h2>Rechnungen</h2>
             <div className="task-filters" role="group" aria-label="Rechnungen nach Bearbeitungsstatus filtern">
               {(["Alle", "Erfassung", "Prüfung", "Fertig"] as const).map(item =>
-                <button key={item} aria-pressed={queue === item} onClick={() => setQueue(item)}>
+                <button key={item} type="button" aria-pressed={queue === item}
+                  onClick={() => setQueue(current => item === "Alle" && current === "Alle" ? null : item)}>
                   {item === "Alle" ? "Alle Rechnungen" : taskLabels[item]} ({item === "Alle" ? invoices.length : invoices.filter(invoice => invoice.task === item).length})
                 </button>)}
             </div>
             {visibleInvoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
-              disabled={busy} aria-haspopup="dialog" onClick={() => run(async () => {
+              disabled={busy} onClick={() => run(async () => {
                 const invoice = await api<Detail>("/api/invoices/" + item.id);
-                flushSync(() => {
-                  setAnalysisNotice(null);
-                  setDetail(invoice);
-                });
-                preview.current?.showModal();
+                setAnalysisNotice(null);
+                setDetail(invoice);
               })}>
               <strong>{item.number || "Ohne Rechnungsnummer"}</strong><span>{item.supplier || "Lieferant unbekannt"}</span>
               <small>{taskLabels[item.task]}{item.task === "Prüfung" && item.assigned_reviewer && ` · ${item.assigned_reviewer}`}</small>
@@ -228,23 +223,10 @@ function App() {
           </aside>
           {queue !== null && detail && <div>
             <section className="panel">
-              <dialog className="invoice-preview panel" ref={preview} aria-labelledby="invoice-preview-title">
-                <div className="title">
-                  <h2 id="invoice-preview-title">E-Rechnung {detail.data.number || ""}</h2>
-                  <form method="dialog"><button>Schließen</button></form>
-                </div>
-                <p className="muted">{detail.format}{detail.simulated && " · Fiktive Rechnung"}</p>
-                <dl>
-                  <dt>Lieferant</dt><dd>{detail.data.supplier || "—"}</dd>
-                  <dt>Rechnungsdatum</dt><dd>{detail.data.date || "—"}</dd>
-                  <dt>Leistungsdatum</dt><dd>{detail.data.service_date || "—"}</dd>
-                  <dt>Bruttobetrag</dt><dd>{detail.data.amount || "—"} {detail.data.currency}</dd>
-                </dl>
-                <h3>Rechnungspositionen</h3>
-                <ol>{detail.data.items.map((item, i) => <li key={i}>{item}</li>)}</ol>
+              <div className="title">
+                <h2>Kategorie &amp; Prüfung</h2>
                 <a href={`/api/invoices/${detail.id}/original`}>Originaldatei herunterladen</a>
-              </dialog>
-              <h2>Kategorie &amp; Prüfung</h2>
+              </div>
               {analysis && <textarea className="analysis-output" ref={analysisOutput} aria-label="Analyseergebnis"
                 readOnly rows={8} value={[
                   analysis.model,

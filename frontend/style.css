@@ -38,6 +38,4 @@ a { color: #0c604a; }
 .task-filters button { text-align: left; }
 .task-filters button[aria-pressed="true"] { background: #d7eee3; border-color: #318270; }
 .analysis-output { display: block; width: 100%; margin-bottom: 12px; resize: vertical; background: #e5f4ed; color: inherit; }
-.invoice-preview { width: min(680px, calc(100vw - 32px)); max-height: 85vh; color: inherit; overflow: auto; }
-.invoice-preview::backdrop { background: rgb(16 47 40 / 60%); }
 @media (max-width: 600px) { .workspace { grid-template-columns: 1fr; } header { align-items: start; } }

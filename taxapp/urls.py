@@ -65,7 +65,8 @@ def body(request):
 def index(request):
     file = settings.BASE_DIR / "web" / "index.html"
     if file.exists():
-        return FileResponse(file.open("rb"), content_type="text/html; charset=utf-8")
+        return FileResponse(file.open("rb"), content_type="text/html; charset=utf-8",
+                            headers={"Cache-Control": "no-cache"})
     return HttpResponse("Frontend: npm run build", status=503)
 
 
