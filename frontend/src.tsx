@@ -209,7 +209,7 @@ function App() {
           {exportJob?.status === "ready" && <a href={`/api/exports/${exportJob.id}/download`}>Stapel-CSV herunterladen</a>}
         </form>}
         <dialog className="panel analysis-dialog" ref={analysisDialog} aria-labelledby="analysis-dialog-title">
-          <div className="title">
+          <div className="analysis-dialog-header">
             <h2 id="analysis-dialog-title">Kategorie &amp; Prüfung · {detail?.data.number || "E-Rechnung"}</h2>
             <form method="dialog"><button autoFocus>Schließen</button></form>
           </div>
@@ -232,10 +232,6 @@ function App() {
           </section>}
           {analysisNotice && "error" in analysisNotice &&
             <p className="warning" role="alert">{analysisNotice.error}</p>}
-          {detail && canAnalyze && <button className="primary" type="button" disabled={busy}
-            onClick={() => run(() => analyzeInvoice(detail.id))}>
-            {session.live_analysis ? "Mit Gemini analysieren" : "Beispielanalyse anzeigen"}
-          </button>}
           {detail && <section>
             <p><a href={`/api/invoices/${detail.id}/original`}>Originaldatei herunterladen</a></p>
             <h3>Bearbeitungsstatus</h3>

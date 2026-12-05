@@ -38,4 +38,6 @@ a { color: #0c604a; }
 .analysis-output { display: block; width: 100%; margin-bottom: 12px; resize: vertical; background: #e5f4ed; color: inherit; }
 .analysis-dialog { width: min(680px, calc(100vw - 32px)); max-height: 85vh; color: inherit; overflow: auto; }
 .analysis-dialog::backdrop { background: rgb(16 47 40 / 60%); }
+.analysis-dialog-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.analysis-dialog-header h2 { overflow-wrap: anywhere; }
 @media (max-width: 600px) { header { align-items: start; } }
