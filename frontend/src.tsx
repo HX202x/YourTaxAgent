@@ -1,4 +1,5 @@
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "./style.css";
 
@@ -45,7 +46,13 @@ function App() {
   const [hasUploadFile, setHasUploadFile] = React.useState(false);
   const [queue, setQueue] = React.useState<Queue | "Alle" | null>(null);
   const [reviewers, setReviewers] = React.useState<{ id: number; username: string }[]>([]);
+  const analysisDialog = React.useRef<HTMLDialogElement>(null);
   const analysisOutput = React.useRef<HTMLTextAreaElement>(null);
+
+  function openAnalysis() {
+    const dialog = analysisDialog.current;
+    if (dialog && !dialog.open) dialog.showModal();
+  }
 
   async function run(task: () => Promise<void>) {
     setError("");
@@ -162,7 +169,10 @@ function App() {
             const form = event.currentTarget;
             const file = new FormData(form);
             if (!hasUploadFile) {
-              if (detail && canAnalyze) void run(() => analyzeInvoice(detail.id));
+              if (detail && canAnalyze) {
+                openAnalysis();
+                void run(() => analyzeInvoice(detail.id));
+              }
               return;
             }
             void run(async () => {
@@ -174,7 +184,10 @@ function App() {
                 setHasUploadFile(false);
                 await load(result.id);
                 setQueue(current => current === null ? "Alle" : current);
-                if (canAnalyze) await analyzeInvoice(result.id);
+                if (canAnalyze) {
+                  openAnalysis();
+                  await analyzeInvoice(result.id);
+                }
               } finally {
                 setUploadPending(false);
               }
@@ -201,6 +214,35 @@ function App() {
           }[exportJob.status]}</span>}
           {exportJob?.status === "ready" && <a href={`/api/exports/${exportJob.id}/download`}>Stapel-CSV herunterladen</a>}
         </form>}
+        <dialog className="panel analysis-dialog" ref={analysisDialog} aria-labelledby="analysis-dialog-title">
+          <div className="title">
+            <h2 id="analysis-dialog-title">Analyse · {detail?.data.number || "E-Rechnung"}</h2>
+            <form method="dialog"><button autoFocus>Schließen</button></form>
+          </div>
+          {analysisPending && <p role="status">Analyse wird geladen …</p>}
+          {!analysis && !analysisPending && <p>Für diese Rechnung liegt noch keine Analyse vor.</p>}
+          {analysis && <textarea className="analysis-output" ref={analysisOutput} aria-label="Analyseergebnis"
+            readOnly rows={8} value={[
+              analysis.model,
+              `Vorgeschlagene Kostenkategorie: ${analysis.category}`,
+              `Begründung: ${analysis.reason}`,
+              `Beleg aus der Rechnung: ${analysis.evidence}`,
+              analysis.policy_reference?.title && `Interne Richtlinie: ${analysis.policy_reference.title}`,
+              analysis.policy_reference?.text,
+            ].filter(Boolean).join("\n\n")} />}
+          {analysis && <section aria-labelledby="tax-reference-title">
+            <h3 id="tax-reference-title">Steuerrechtlicher Bezug</h3>
+            <p><a href="https://www.gesetze-im-internet.de/estg/__4.html">§ 4 Absatz 4 EStG – Betriebsausgaben</a></p>
+            <blockquote>Betriebsausgaben sind die Aufwendungen, die durch den Betrieb veranlasst sind.</blockquote>
+            <p>Maßgeblich für die Einordnung als Betriebsausgabe ist der betriebliche Zweck. Die vorgeschlagene Kostenkategorie ergibt sich aus der Rechnungsposition und der internen Richtlinie. Ob die Ausgabe betrieblich veranlasst ist, wird im Einzelfall geprüft.</p>
+          </section>}
+          {analysisNotice && "error" in analysisNotice &&
+            <p className="warning" role="alert">{analysisNotice.error}</p>}
+          {detail && canAnalyze && <button className="primary" type="button" disabled={busy}
+            onClick={() => run(() => analyzeInvoice(detail.id))}>
+            {session.live_analysis ? "Mit Gemini analysieren" : "Beispielanalyse anzeigen"}
+          </button>}
+        </dialog>
         <div className="workspace">
           <aside className="panel"><h2>Rechnungen</h2>
             <div className="task-filters" role="group" aria-label="Rechnungen nach Bearbeitungsstatus filtern">
@@ -211,10 +253,13 @@ function App() {
                 </button>)}
             </div>
             {visibleInvoices.map(item => <button key={item.id} className={detail?.id === item.id ? "selected" : ""}
-              disabled={busy} onClick={() => run(async () => {
+              aria-haspopup="dialog" disabled={busy} onClick={() => run(async () => {
                 const invoice = await api<Detail>("/api/invoices/" + item.id);
-                setAnalysisNotice(null);
-                setDetail(invoice);
+                flushSync(() => {
+                  setAnalysisNotice(null);
+                  setDetail(invoice);
+                });
+                openAnalysis();
               })}>
               <strong>{item.number || "Ohne Rechnungsnummer"}</strong><span>{item.supplier || "Lieferant unbekannt"}</span>
               <small>{taskLabels[item.task]}{item.task === "Prüfung" && item.assigned_reviewer && ` · ${item.assigned_reviewer}`}</small>
@@ -227,23 +272,6 @@ function App() {
                 <h2>Kategorie &amp; Prüfung</h2>
                 <a href={`/api/invoices/${detail.id}/original`}>Originaldatei herunterladen</a>
               </div>
-              {analysis && <textarea className="analysis-output" ref={analysisOutput} aria-label="Analyseergebnis"
-                readOnly rows={8} value={[
-                  analysis.model,
-                  `Vorgeschlagene Kostenkategorie: ${analysis.category}`,
-                  `Begründung: ${analysis.reason}`,
-                  `Beleg aus der Rechnung: ${analysis.evidence}`,
-                  analysis.policy_reference?.title && `Interne Richtlinie: ${analysis.policy_reference.title}`,
-                  analysis.policy_reference?.text,
-                ].filter(Boolean).join("\n\n")} />}
-              {analysis && <section aria-labelledby="tax-reference-title">
-                <h3 id="tax-reference-title">Steuerrechtlicher Bezug</h3>
-                <p><a href="https://www.gesetze-im-internet.de/estg/__4.html">§ 4 Absatz 4 EStG – Betriebsausgaben</a></p>
-                <blockquote>Betriebsausgaben sind die Aufwendungen, die durch den Betrieb veranlasst sind.</blockquote>
-                <p>Maßgeblich für die Einordnung als Betriebsausgabe ist der betriebliche Zweck. Die vorgeschlagene Kostenkategorie ergibt sich aus der Rechnungsposition und der internen Richtlinie. Ob die Ausgabe betrieblich veranlasst ist, wird im Einzelfall geprüft.</p>
-              </section>}
-              {analysisNotice && "error" in analysisNotice &&
-                <p className="warning" role="alert">{analysisNotice.error}</p>}
               <h3>Bearbeitungsstatus</h3>
               <dl>
                 <dt>Status</dt><dd>{taskLabels[detail.task]}</dd>
