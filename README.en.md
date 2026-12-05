@@ -10,6 +10,8 @@ YourTaxHelper is a German-language full-stack application for in-house tax teams
 
 ## What the demo shows
 
+Sign in with the username `taxstaff` and the password set in the Render variable `DEMO_PASSWORD`.
+
 Open the fictional invoice **DEMO-2026-002** with an invited account. The review page shows the original invoice, the extracted fields, a suggested expense category, and results from selected invoice field checks. The preloaded category suggestion is labeled as simulated.
 
 The [sample invoice](taxapp/fixtures/xrechnung-demo-2026-002.xml) uses UBL 2.1 with the XRechnung 3.0 profile. It represents an annual software license and includes the service period, net amount, VAT, and gross amount.
@@ -38,11 +40,3 @@ python manage.py runserver
 ```
 
 Open [localhost:8000](http://127.0.0.1:8000) and sign in as `taxstaff`. Local development defaults to SQLite. Set `DATABASE_URL` to connect PostgreSQL. Use fictional invoices for Gemini free-tier testing.
-
-## Hosted demo accounts
-
-**Username** `taxstaff`
-
-**Role** Upload and classify invoices
-
-**Password** The value of `DEMO_PASSWORD` set in Render.

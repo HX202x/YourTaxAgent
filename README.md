@@ -10,6 +10,8 @@ Deutschsprachige Full-Stack-Anwendung für die interne Prüfung elektronischer E
 
 ## Einladungsdemo
 
+Melden Sie sich mit dem Benutzernamen `taxstaff` und dem Passwort aus der Render-Variable `DEMO_PASSWORD` an.
+
 Einladungszugang anfordern und die fiktive Rechnung **DEMO-2026-002** öffnen. Die Anwendung zeigt den gespeicherten Kostenkategorievorschlag, die Rechnungsdaten und die implementierten Feldprüfungen. Das vorbefüllte KI-Beispiel ist als simuliert gekennzeichnet.
 
 Die XML-Datei in `taxapp/fixtures/` verwendet UBL 2.1 mit XRechnung-3.0-Profilkennung. Sie enthält einen Leistungszeitraum, eine Softwarelizenz sowie Netto-, Umsatzsteuer- und Bruttobeträge.
@@ -46,11 +48,3 @@ Danach http://127.0.0.1:8000 öffnen und als `taxstaff` anmelden. Lokal wird sta
 - Django interpretiert ausgewählte UBL- und CII-Felder. Bei ZUGFeRD wird die eingebettete XML-Datei gelesen. Originalbytes und SHA-256 werden separat vom strukturierten Datensatz gespeichert.
 - Die implementierten Feldprüfungen zeigen ausgewählte Prüfindikatoren zu § 14 Abs. 4 UStG. Sie sind eine Vorprüfung. XML-Schemavalidierung, Sonderfälle, Unternehmens-SSO und ein vollständiger Nachweis zum Vorsteuerabzug sind offen.
 - Gemini erhält kurze Positionsbeschreibungen und schlägt eine interne Kostenkategorie vor. Entscheidungen werden zusammen mit dem jeweils letzten Vorschlag und dem Prüfer gespeichert.
-
-## Rollen der Online-Demo
-
-**Benutzername** `taxstaff`
-
-**Aufgabe** Erfassen und klassifizieren
-
-**Passwort** Der in Render gesetzte Wert von `DEMO_PASSWORD`.
